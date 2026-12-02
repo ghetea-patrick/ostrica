@@ -1,5 +1,14 @@
 # Ostrica
 
+>[!CAUTION]
+>The operating system is currently fully operational. However, I should note that I am actively developing a new version that will introduce several quality-of-life improvements, along with significant enhancements to the user interface and documentation.
+>
+>I hope you enjoy using the program in its current state, as the stack is fully functional as-is. That said, the upcoming release will add features that greatly improve Ostrica and bring it closer to the feel of a traditional Unix system, while maintaining full compatibility with the current version.
+>
+>Thank you for your support, and happy computing!
+>
+>This notice will be removed as soon as these features are completed. In the meantime, development is still actively underway.
+
 **A lightweight operating environment for the Arduino Uno.**
 
 Ostrica is a small, resident operating environment designed for working with an embedded system directly from its serial terminal. It brings a shell, persistent filesystem, line editor, assembler and virtual machine together on the ATmega328P, so developers can create files, write programs and control hardware without uploading a new Arduino sketch for every operation.
