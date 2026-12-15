@@ -1,21 +1,15 @@
 # Ostrica
 
->[!CAUTION]
->The operating system is currently fully operational. However, I should note that I am actively developing a new version that will introduce several quality-of-life improvements, along with significant enhancements to the user interface and documentation.
->
->I hope you enjoy using the program in its current state, as the stack is fully functional as-is. That said, the upcoming release will add features that greatly improve Ostrica and bring it closer to the feel of a traditional Unix system, while maintaining full compatibility with the current version.
->
->Thank you for your support, and happy computing!
->
->This notice will be removed as soon as these features are completed. In the meantime, development is still actively underway.
-
-**A lightweight operating environment for the Arduino Uno.**
+**One small computer, one serial cable, a whole little world.**
 
 Ostrica is a small, resident operating environment designed for working with an embedded system directly from its serial terminal. It brings a shell, persistent filesystem, line editor, assembler and virtual machine together on the ATmega328P, so developers can create files, write programs and control hardware without uploading a new Arduino sketch for every operation.
 
 Ostrica takes a practical approach to embedded computing: keep the interface straightforward, make the execution model easy to understand, and use the resources already available on the microcontroller. The goal is to provide a predictable environment that is useful for experimentation, hardware control and learning how a small computer works.
 
-**Version:** 1.0.0 · **Target:** Arduino Uno R3, ATmega328P · **Language:** C++11
+**Version:** 1.1.0 · **Target:** Arduino Uno R3, ATmega328P · **Language:** C++11
+
+> [!TIP]
+> Looking for release notes and other projects? Visit **[wowland.org](https://wowland.org)**.
 
 ## Why Ostrica?
 
@@ -46,7 +40,8 @@ Ostrica is an operating environment rather than a replacement for the Arduino bo
 - [Storage and recovery](#storage-and-recovery)
 - [Messages and notation](#messages-and-notation)
 - [Implementation](#implementation)
-- [Testing and limitations](#testing-and-limitations)
+- [Memory footprint](#memory-footprint)
+- [Good to know](#good-to-know)
 - [Design philosophy](#design-philosophy)
 
 ## Getting started
@@ -77,13 +72,6 @@ README.md
 Ostrica/
     Ostrica.ino
     ostrica.cpp
-tests/
-    run-tests.sh
-    check-avr.sh
-    test.cpp
-    smoke.cpp
-    host/
-    avr-abi/
 ```
 
 1. Install the Arduino IDE and its **Arduino AVR Boards** core.
@@ -138,7 +126,7 @@ This is the complete supplied sketch. `initialize()` configures serial at 115200
 > [!IMPORTANT]
 > Do not also `#include "ostrica.cpp"` in the sketch. Doing so while Arduino compiles the same `.cpp` separately can create duplicate definitions. Ostrica owns the hardware serial stream, EEPROM layout and its own execution loop. It is not a nonblocking service to place beside another serial command parser or unrelated EEPROM writer. `run()` can wait for terminal input.
 
-No third-party libraries are required. The implementation uses `Arduino.h`, `EEPROM.h`, `stdint.h`, `stdlib.h`, `string.h` and `avr/pgmspace.h` from the standard Arduino AVR toolchain. The `tests/` directory belongs outside the sketch directory and is not part of the firmware.
+No third-party libraries are required. The implementation uses `Arduino.h`, `EEPROM.h`, `stdint.h`, `stdlib.h`, `string.h` and `avr/pgmspace.h` from the standard Arduino AVR toolchain.
 
 ### First startup
 
@@ -149,7 +137,7 @@ A normal session begins like this:
 ```text
 𝒽ℯ𝓁𝓁ℴ
 ~$ vr
-1.0.0
+1.1.0
 ~$
 ```
 
@@ -160,7 +148,7 @@ If the prompt is `#` instead, the filesystem has not mounted. Use `df` and `ds` 
 
 ## The terminal
 
-Ostrica uses a small symbolic language. Commands are lowercase and two letters long, instructions are uppercase and two letters long, and substantial output blocks have matching 24-dot boundaries.
+Ostrica uses a small symbolic language. Commands are lowercase and two letters long, instructions are uppercase and two letters long, and diagnostic blocks have matching 24-dot boundaries. File displays use three double quotes on their own lines instead. Read the arrows from the process’s point of view: `←` brings a byte in, `→` sends one out, and `=>` hands an exit code back to the terminal.
 
 | Prompt or prefix | Meaning |
 | --- | --- |
@@ -169,10 +157,10 @@ Ostrica uses a small symbolic language. Commands are lowercase and two letters l
 | `/$ ` | Shell in the root directory index |
 | `# ` | Safe-mode shell, independent of filesystem paths |
 | `#00 \| ` | Zero-based editor line, or numbered diagnostic/listing |
-| `1> ` | Process 1 is requesting an input byte |
-| `1: ` | Output from process 1 |
+| `#1 <- ` | Process 1 is requesting an input byte |
+| `#1 -> ` | Output from process 1 |
 | `#1` | Process 1 was launched |
-| `#1 \| 0` | Process 1 terminated successfully |
+| `1 => 0` | Process 1 terminated successfully |
 | `@arg` | A symbolic status or error |
 
 The help index numbers commands from one; the editor numbers physical source lines from zero. A process ID is neither of those numbers. The prefix determines the context.
@@ -255,7 +243,9 @@ a
 A$ ed a "hello world"
 +a
 A$ ct a
+"""
 hello world
+"""
 A$ cd
 ~$ cp A/a b
 =b
@@ -266,6 +256,33 @@ b
 `ls` lists the current directory, not every file in EEPROM. `ls /` lists directories. In the example, home is empty until `cp` creates `~/b`.
 
 Empty directories use five compact metadata entries. Home initially occupies one entry; its first file releases that entry. A directory with files is represented by those files' records. An uppercase directory disappears when its last file is removed or moved elsewhere; recreate it with `mk` if needed. Home always exists. If the current uppercase directory disappears, the shell returns to root. There are 26 available names per directory, with total file count constrained by the 253 usable pages.
+
+### A path is a little address
+
+Suppose you're in `A` and want a note in `C`. The slash is important: it separates the directory from the one-letter filename.
+
+```text
+A$ mk C
++C
+A$ tc C/c
++c
+A$ ed C/c "Lorem ipsum dolor sit amet."
++c
+A$ ct c
+@fnf
+A$ ct C\c
+@ivp
+A$ ct C/c
+"""
+Lorem ipsum dolor sit amet.
+"""
+A$ rm C/c
+-c
+A$ ct C/c
+@dnf
+```
+
+The first failed read looked for `A/c`; the second used an unsupported backslash. The third found the note. After removal, C has no files left, so the directory itself disappears. Those distinctions are why `@fnf`, `@ivp` and `@dnf` are different messages.
 
 ## Writing your first program
 
@@ -297,9 +314,9 @@ The program prints `n`, requests a byte in register F, and branches back to inst
 ~$ pg s b
 +b
 ~$ ct b
-........................
+"""
 0000: 7E ED 00 19 | 00 00 CC 00 | 00 7E F8 00 | 00 00 00
-........................
+"""
 ```
 
 `pg` creates or replaces the destination file on successful assembly. `ct b` recognizes nontext content and displays the actual logical file bytes in hexadecimal. The offsets are relative to the file, not raw EEPROM addresses. Keep `s` to make subsequent edits.
@@ -309,19 +326,19 @@ The program prints `n`, requests a byte in register F, and branches back to inst
 ```text
 ~$ go b
 #1
-1: n
-1>
-1: n
-1> y
-1: y
-#1 | 0
+#1 -> n
+#1 <-
+#1 -> n
+#1 <- y
+#1 -> y
+1 => 0
 ~$ pi 1
 #1 5/5 8 0
 ```
 
-At the first `1>` prompt, press Enter to supply zero. At the second, enter `y` followed by Enter. Any nonzero byte would take the same success path in this particular program. The input echo is separate from the program's `1: y` output.
+At the first `#1 <-` prompt, press Enter to supply zero. At the second, enter `y` followed by Enter. Any nonzero byte would take the same success path in this particular program. The input echo is separate from the program's `#1 -> y` output.
 
-`#1 | 0` is the termination receipt. `pi 1` shows that the process reached the end of its five instructions and completed eight instructions in total, including the repeated loop.
+`1 => 0` is the termination receipt. `pi 1` shows that the process reached the end of its five instructions and completed eight instructions in total, including the repeated loop.
 
 ### 4. Choose how it executes
 
@@ -330,14 +347,52 @@ Use `go b` to start the program with a 16-instruction quantum. If it is still ru
 ```text
 ~$ zn b
 #2
-2: n
-2> y
-2: y
-#2 | 0
+#2 -> n
+#2 <- y
+#2 -> y
+2 => 0
 ```
 
 > [!WARNING]
 > Zen mode does not enforce a time quantum. A program that never exits and never reaches a cancellable input prompt can keep the shell unavailable until the board is reset. Begin with `go` while testing a new program.
+
+### One more run: input is a byte
+
+Here is a seven-instruction program from a real Uno session, with the terminal formatting used in 1.1.0. Start in directory A, save the following as `a`, and assemble it with `pg a b`.
+
+```text
+ZZ F
+ZZ S
+OO 'n'
+II S
+ZQ S [2]
+OO 'y'
+GG
+```
+
+```text
+A$ go b
+#1
+#1 -> n
+#1 <- 10
+@arg
+#1 <- 0
+#1 -> y
+1 => 0
+A$ ps
+........................
+#1 | D | *7 | 7
+........................
+A$ go b
+#2
+#2 -> n
+#2 <- ^c
+2 => -9
+A$ pi 2
+#2 3/7 3 -9
+```
+
+`10` is two characters. `0` is one character, but its ASCII value is 48, so the zero branch is not taken. Press Enter on an empty input line if you want an actual zero byte. The second run is killed at instruction 3, before the input instruction has completed. The examples use the actual program and its register behaviour, with a new illustrative PID sequence.
 
 ## Commands
 
@@ -398,7 +453,7 @@ Print the installed Ostrica version. Available in both normal and safe mode.
 
 ```text
 ~$ vr
-1.0.0
+1.1.0
 ```
 
 ### `ut` — Uptime
@@ -494,7 +549,9 @@ The inline form replaces or creates a file directly with the supplied remainder 
 ~$ ed a "hello world"
 +a
 ~$ ct a
+"""
 hello world
+"""
 ```
 
 `ed a ""` creates or replaces `a` with an empty file. See [The editor](#the-editor) for multiline editing.
@@ -503,13 +560,13 @@ hello world
 
 **Syntax:** `ct f`
 
-Display a complete file. Text is printed directly, followed by a terminal newline if the content did not end in LF. Empty files produce a newline. Nontext files are displayed as a hexadecimal dump, with 16 logical payload bytes per row and four-byte visual groups. No EEPROM header or padding is included in a file dump.
+Display a complete file between two lines of `"""`. Text is printed directly, followed by a terminal newline if the content did not end in LF. Empty files display two adjacent delimiter lines. Nontext files use the same delimiters around a hexadecimal dump, with 16 logical payload bytes per row and four-byte visual groups. No EEPROM header or padding is included in a file dump.
 
 ```text
 ~$ ct b
-........................
+"""
 0000: 7E ED 00 19 | 00 00 CC 00 | 00 7E F8 00 | 00 00 00
-........................
+"""
 ```
 
 Text detection examines the file content before display, not its name or first few bytes. Tabs, CR, LF and bytes 32–254 except DEL are considered text bytes; other control bytes trigger hexadecimal display. This is a byte-based test, not a complete UTF-8 validator. Every valid assembled instruction includes a nontext operand byte, so compiled programs always take the hexadecimal path. File copies and moves retain this behaviour without separate file-type metadata.
@@ -518,13 +575,36 @@ Text detection examines the file content before display, not its name or first f
 
 **Syntax:** `le f`
 
-Display a compact preview rather than the whole file. For text, stop after three LF-terminated lines or 64 payload bytes, whichever limit is reached first. For binary files, show at most three hexadecimal rows (48 payload bytes). The final row may be shorter. There is no scrolling pager or continuation prompt.
+Display a compact preview rather than the whole file, also between two lines of `"""`. For text, stop after three LF-terminated lines or 64 payload bytes, whichever limit is reached first. For binary files, show at most three hexadecimal rows (48 payload bytes). The final row may be shorter. There is no scrolling pager or continuation prompt.
 
 ```text
 ~$ le a
+"""
 first line
 second line
 third line
+"""
+```
+
+For the seven-instruction program from the previous example, compare the two commands:
+
+```text
+A$ le a
+"""
+ZZ F
+ZZ S
+OO 'n'
+"""
+A$ ct a
+"""
+ZZ F
+ZZ S
+OO 'n'
+II S
+ZQ S [2]
+OO 'y'
+GG
+"""
 ```
 
 A byte-limited text preview can end inside a multibyte character. Use `ct` to read the whole text file. As with `ct`, the complete file is classified before the preview is chosen, so nontext content beyond the preview limit still selects hexadecimal display.
@@ -583,15 +663,15 @@ Print the remainder of the command literally, after shell whitespace trimming. W
 
 **Syntax:** `df`
 
-Show storage statistics and the starting page of each file. All page counts and file page numbers are decimal. The file paths are enclosed in parentheses so identical lowercase names in different directories remain distinguishable.
+Show storage statistics and the starting page of each file. All page counts and file page numbers are decimal. The file paths are enclosed in parentheses so identical lowercase names in different directories remain distinguishable. All labels occupy five columns before the space and pipe, keeping the pipes vertically aligned, including in safe mode.
 
 ```text
 ........................
-fil | 2
-dir | 2
-use | 22
-max | 231
-fre | 231
+fil   | 2
+dir   | 2
+use   | 22
+max   | 231
+fre   | 231
 (A/a) | 2
 (~/b) | 16
 ........................
@@ -660,15 +740,15 @@ Assembly errors report the status, physical source line and 24-caret marker befo
 
 **Syntax:** `go f`
 
-Allocate a process for a compiled file and immediately execute its first quantum, at most 16 instructions. A successful launch prints `#PID`. A continuing process remains runnable and resumes on later scheduling passes. Input instructions display `PID> `; output uses `PID: `. Termination prints `#PID | status`.
+Allocate a process for a compiled file and immediately execute its first quantum, at most 16 instructions. A successful launch prints `#PID`. A continuing process remains runnable and resumes on later scheduling passes. Input instructions display `#PID <- `; output uses `#PID -> `. Termination prints `PID => status`.
 
 ```text
 ~$ go b
 #1
-1: n
-1> y
-1: y
-#1 | 0
+#1 -> n
+#1 <- y
+#1 -> y
+1 => 0
 ```
 
 Empty files, text files and files with an invalid executable length return `@biv`. The VM validates each fetched instruction before executing it. A binary may still contain invalid instructions and terminate with a signed VM fault.
@@ -682,25 +762,25 @@ Launch a compiled file and execute it without the 16-instruction quantum limit. 
 ```text
 ~$ zn b
 #2
-2: n
-2> y
-2: y
-#2 | 0
+#2 -> n
+#2 <- y
+#2 -> y
+2 => 0
 ```
 
 > [!WARNING]
-> Zen is exclusive, cooperative execution, not a priority setting. If a program never reaches termination or an input prompt, commands such as `kl` cannot be entered. A hardware reset is the reliable way to recover from such a loop. While waiting at `PID> `, type `^x` or Ctrl+X to cancel the process.
+> Zen is exclusive, cooperative execution, not a priority setting. If a program never reaches termination or an input prompt, commands such as `kl` cannot be entered. A hardware reset is the reliable way to recover from such a loop. While waiting at `#PID <- `, type `^c` and Enter or send Ctrl+C to kill the process (`-9`). `^x` or Ctrl+X remains available for input cancellation (`-13`).
 
 ### `ps` — Processes
 
 **Syntax:** `ps`
 
-List allocated process slots, including retained terminated processes. The fields are PID, state, program counter and completed instruction ticks. The output is delimited with 24 dots. An empty process table prints `@emp`.
+List allocated process slots, including retained terminated processes. The fields are PID, state, program counter and completed instruction ticks, separated by ` | `. The `*` marks the program counter (the next instruction index, or the end index after normal termination). The output is delimited with 24 dots. An empty process table prints `@emp`.
 
 ```text
 ........................
-#1 R 4 16
-#2 D 5 5
+#1 | R | *4 | 16
+#2 | D | *5 | 5
 ........................
 ```
 
@@ -733,7 +813,7 @@ Queue signal 15 (TERM) for a process. It is delivered at the next scheduling bou
 
 ```text
 ~$ ex 1
-#1 | -15
+1 => -15
 ```
 
 ### `kl` — Kill
@@ -744,7 +824,7 @@ Queue signal 9 (KILL). On delivery, terminate the selected process with `-9`. KI
 
 ```text
 ~$ kl 2
-#2 | -9
+2 => -9
 ```
 
 ### `sg` — Signal
@@ -764,7 +844,7 @@ Queue one of four supported decimal signal numbers. The order is signal first, P
 ~$ sg 19 1
 ~$ ps
 ........................
-#1 T 4 16
+#1 | T | *4 | 16
 ........................
 ~$ sg 18 1
 ```
@@ -829,6 +909,18 @@ The editor is a line-oriented workspace rather than a full-screen editor. Existi
 Type the two-character caret form followed by Enter, or send the corresponding raw control byte at a clean editor prompt. Raw controls act immediately without Enter. Some terminals intercept Ctrl+S and Ctrl+Q for flow control; the typed forms work without relying on those keyboard shortcuts. A line that exactly matches one of these control forms cannot be entered as literal interactive text; inline `ed` can store such text.
 
 Undo and redo operate on entire lines. They do not store a separate copy of the file: the editor maintains visible length and retained length within the same 758-byte workspace. Redo advances through the retained bytes. Clearing with `^u` is reversible through repeated `^y`; appending a new line after undo replaces the old redo branch. Saving does not discard the history during that editor session.
+
+Think of the history as a movable boundary inside the same buffer:
+
+```text
+                   visible | retained redo history
+write first, second: first second |
+^z                 : first        | second
+^y                 : first second |
+^z, write third     : first third  | (old second discarded)
+```
+
+Undo moves the visible boundary back; redo moves it forward. Saving writes just the visible bytes to EEPROM. Nothing needs to be duplicated to keep an undo history.
 
 The editor does not support random-access cursor positioning or arbitrary replacement of a middle line. To change an earlier line, undo to that line and enter the remaining text again, or clear and re-enter the file. The history is not persisted when leaving the editor.
 
@@ -1007,10 +1099,10 @@ The loop returns from instruction 6 to instruction 1, recreates the ASCII digit 
 ```text
 ~$ zn b
 #1
-1: 3
-1: 2
-1: 1
-#1 | 0
+#1 -> 3
+#1 -> 2
+#1 -> 1
+1 => 0
 ```
 
 With `go`, output may be split across scheduling passes. Both modes execute the same instructions and produce the same register results.
@@ -1122,9 +1214,9 @@ For example, `JU 0` repeats its own instruction. A program containing only that 
 
 The shell, editor and VM share one physical UART. Ostrica gives the currently active context ownership of that terminal rather than letting a running program opportunistically consume shell characters.
 
-When `II` or `RX` executes, the process prints its PID followed by `> ` and waits for one submitted byte. A normal process may request input within its quantum; the input instruction completes and counts toward the quantum only when the byte has been accepted.
+When `II` or `RX` executes, the process prints `#PID <- ` and waits for one submitted byte. A normal process may request input within its quantum; the input instruction completes and counts toward the quantum only when the byte has been accepted.
 
-| Input at `1> ` | Result |
+| Input at `#1 <- ` | Result |
 | --- | --- |
 | `y` then Enter | ASCII byte 121 |
 | `0` then Enter | ASCII byte 48, not numeric zero |
@@ -1132,23 +1224,25 @@ When `II` or `RX` executes, the process prints its PID followed by `> ` and wait
 | `\x00` | Numeric byte 0 |
 | `\xFF` | Numeric byte 255 |
 | `\x0A` | Numeric byte 10 (LF) |
+| `^c` then Enter, or raw Ctrl+C | Kill the waiting process with status -9 |
 | `^x` then Enter, or raw Ctrl+X at a clean prompt | Cancel process with status -13 |
+| `10` then Enter | `@arg` — two characters, not one byte |
 
-A single printable ASCII character or tab is accepted directly. The four-character hexadecimal escape uses lowercase `x` and two hexadecimal digits (either case). It allows every byte, including control bytes and 255, without requiring the terminal to send them raw. The line reader supports backspace, LF, CR and CRLF. Invalid byte sequences produce `@chr`, excess input length `@buf`, and other malformed values `@arg`; the same process input prompt reappears. Cancellation does not complete the pending instruction or increment its tick count.
+A single printable ASCII character or tab is accepted directly. The four-character hexadecimal escape uses lowercase `x` and two hexadecimal digits (either case). It allows every byte, including control bytes and 255, without requiring the terminal to send them raw. The line reader supports backspace, LF, CR and CRLF. Invalid byte sequences produce `@chr`, excess input length `@buf`, and other malformed values `@arg`; the same process input prompt reappears. Killing or cancelling a waiting process does not complete the pending instruction or increment its tick count. Raw Ctrl+C acts immediately, even during a partially entered or invalid line; typed `^c` acts when the line is submitted. The hex escape `\x03` still delivers an ordinary byte with value 3. Neither control interrupts a computation that never reaches an input prompt.
 
-When `OO` or `TX` executes, the process sends the low byte of its operand to the terminal renderer. A contiguous output line begins with `PID: `. Printable ASCII is displayed directly except the backslash byte, which is escaped as `\x5C`. LF completes the line. Other bytes, including CR, NUL, DEL, high bytes and terminal escape characters, appear as `\xHH` with uppercase hexadecimal digits. This makes the byte representation unambiguous and prevents a VM instruction from emitting an invisible terminal control sequence.
+When `OO` or `TX` executes, the process sends the low byte of its operand to the terminal renderer. A contiguous output line begins with `#PID -> `. Printable ASCII is displayed directly except the backslash byte, which is escaped as `\x5C`. LF completes the line. Other bytes, including CR, NUL, DEL, high bytes and terminal escape characters, appear as `\xHH` with uppercase hexadecimal digits. This makes the byte representation unambiguous and prevents a VM instruction from emitting an invisible terminal control sequence.
 
 ```text
-1: hello
-1> \x1B
-1: \x1B
-#1 | 0
+#1 -> hello
+#1 <- \x1B
+#1 -> \x1B
+1 => 0
 ```
 
 A partial output line is closed before an input prompt, a termination receipt, a kernel panic or the end of a scheduling slice. Consequently, program output cannot run into the next shell prompt. A process may produce a new PID-prefixed line at the next quantum even if its own program did not emit LF. Output from different processes is never intentionally concatenated onto one line.
 
 > [!TIP]
-> Read the prompt before sending data. At `~$`, enter a command. At `1>`, enter a byte for process 1. Do not paste a series of shell commands through a process input prompt: the active context consumes the next submitted line. At a waiting input prompt, use `^x` if you want to return control instead of providing a byte.
+> Read the prompt before sending data. At `~$`, enter a command. At `#1 <-`, enter a byte for process 1. Do not paste a series of shell commands through a process input prompt: the active context consumes the next submitted line. At a waiting input prompt, use `^c` to kill it or `^x` to cancel the input and terminate the process.
 
 ### Example — Echo one byte
 
@@ -1163,9 +1257,9 @@ After assembling this source to `b`, a fresh process might run as follows:
 ```text
 ~$ go b
 #1
-1> \xFF
-1: \xFF
-#1 | 0
+#1 <- \xFF
+#1 -> \xFF
+1 => 0
 ~$ pi 1
 #1 3/3 3 0
 ```
@@ -1180,7 +1274,7 @@ Runnable and stopped processes retain references to their executable file. Remov
 
 ### Termination and VM exit codes
 
-Every actual process termination prints `#PID | status`. The same signed value is retained in the process record and shown by `pi`. Ordinary successful exit and fall-through return zero; failures return negative Ostrica VM codes.
+Every actual process termination prints `PID => status`. The same signed value is retained in the process record and shown by `pi`. Ordinary successful exit and fall-through return zero; failures return negative Ostrica VM codes.
 
 | Status | Meaning |
 | ---: | --- |
@@ -1193,7 +1287,7 @@ Every actual process termination prints `#PID | status`. The same signed value i
 | -6 | Explicit failure (`NN`) |
 | -7 | Reserved immediate byte `FF` |
 | -8 | Invalid digital, analog or PWM pin |
-| -9 | KILL signal |
+| -9 | KILL signal or `^c` / Ctrl+C at a process input prompt |
 | -10 | Invalid register or attempt to write O |
 | -11 | PWM duty outside 0–255 |
 | -12 | Malformed encoding, such as a nonzero unused operand |
@@ -1213,7 +1307,7 @@ GG
 ```text
 ~$ go b
 #1
-#1 | -4
+1 => -4
 ~$ pi 1
 #1 1/3 1 -4
 ```
@@ -1252,6 +1346,65 @@ A file `~/a` containing the five ASCII bytes `hello` occupies two pages:
 An empty `~/a` occupies `7E 61 FF FF`. A file containing a single byte `A` occupies `7E 61 41 FF`. When the file is removed, its complete extent becomes erased pages (`FF FF FF FF`). There are no tombstones. Payload byte `00` is allowed; `FF` is reserved for padding and erased storage. The representation has no NUL terminator, length field or separate type tag; the mount derives length from the record boundaries and padding.
 
 For payload length L, a file uses one page if L is at most two bytes; otherwise it uses `1 + ceil((L - 2) / 3)` pages. A file can theoretically occupy all 253 data pages, giving a maximum payload of `2 + 252 × 3 = 758` bytes. Empty files still consume one page.
+
+### A real EEPROM, four bytes at a time
+
+This layout comes from a captured Uno session. The byte addresses and payload excerpts below are from that capture; the `df` display is rendered with the aligned 1.1.0 columns.
+
+```text
+Page   0–1     2–15       16–23     24–31      32–254       255
+       +------+----------+---------+----------+------------+------+
+       | meta | A/a      | ~/b     | A/b      | free       | FF   |
+       +------+----------+---------+----------+------------+------+
+Bytes  0000    0008       0040      0060       0080         03FC
+```
+
+```text
+A$ df
+........................
+fil   | 3
+dir   | 2
+use   | 30
+max   | 223
+fre   | 223
+(A/a) | 2
+(~/b) | 16
+(A/b) | 24
+........................
+```
+
+The 14-page source file and the two eight-page executables occupy 30 data pages. The EEPROM header starts with `04 03 02 FF`: the signature is `04 03`, the wear reservation is two units of 500, and the empty-directory entries are all erased. Here are selected rows from `ds`:
+
+```text
+0000: 04 03 02 FF | FF FF FF FF | 41 61 5A 5A | FF 20 46 0A
+0040: 7E 62 17 00 | FF 00 17 01 | FF 00 7E ED | FF 00 19 01
+0050: FF 00 CC 01 | FF 02 7E F8 | FF 00 00 00 | FF 00 FF FF
+0060: 41 62 17 00 | FF 00 17 01 | FF 00 7E ED | FF 00 19 01
+```
+
+`41 61` spells `A/a`; `7E 62` spells `~/b`; `41 62` spells `A/b`. Those are the two header bytes, not part of the file payload. The `FF` continuation markers make room for three data bytes per following page.
+
+Now create `C/c` with `ed C/c "Lorem ipsum dolor sit amet. Lorem ipsum dolor sit amet."` after `mk C` and `tc C/c`. The new record begins at page 32 (`0080`). Here is the relevant part of the captured dump before removal:
+
+```text
+0080: 43 63 4C 6F | FF 72 65 6D | FF 20 69 70 | FF 73 75 6D
+0090: FF 20 64 6F | FF 6C 6F 72 | FF 20 73 69 | FF 74 20 61
+00A0: FF 6D 65 74 | FF 2E 20 4C | FF 6F 72 65 | FF 6D 20 69
+00B0: FF 70 73 75 | FF 6D 20 64 | FF 6F 6C 6F | FF 72 20 73
+00C0: FF 69 74 20 | FF 61 6D 65 | FF 74 2E FF | FF FF FF FF
+```
+
+After `rm C/c` returns `-c`, the same rows read:
+
+```text
+0080: FF FF FF FF | FF FF FF FF | FF FF FF FF | FF FF FF FF
+0090: FF FF FF FF | FF FF FF FF | FF FF FF FF | FF FF FF FF
+00A0: FF FF FF FF | FF FF FF FF | FF FF FF FF | FF FF FF FF
+00B0: FF FF FF FF | FF FF FF FF | FF FF FF FF | FF FF FF FF
+00C0: FF FF FF FF | FF FF FF FF | FF FF FF FF | FF FF FF FF
+```
+
+All 19 pages of the note are available again. The records before `0080` have not moved. These are excerpts, not a replacement for a complete 64-row dump.
 
 ### Allocation and mutation
 
@@ -1298,8 +1451,8 @@ The `df` display in this mode shows the device size and the actual two signature
 ```text
 # df
 ........................
-eep | 1024
-sig | 00 00
+eep   | 1024
+sig   | 00 00
 ........................
 ```
 
@@ -1392,12 +1545,14 @@ The numeric codes printed by process termination are separate from these shell/s
 | `(A/a)` | File path in a storage report |
 | `[]` | Editor control display or absolute assembly target |
 | `^` | Control-key notation or diagnostic marker |
-| `........................` | Ordinary block boundary, 24 dots |
+| `........................` | Ordinary diagnostic block boundary, 24 dots |
+| `"""` | Start or end of a `ct` or `le` display |
+| `*7` | Program counter at instruction index 7 in `ps` |
 | `!!!!!!!!!!!!!!!!!!!!!!!!` | Fatal panic terminator, 24 exclamation marks |
 | `^^^^^^^^^^^^^^^^^^^^^^^^` | Assembly error line marker, 24 carets |
-| `1>` | Process 1 input request |
-| `1:` | Process 1 output line |
-| `#1 \| -4` | Process 1 termination receipt with signed status -4 |
+| `#1 <-` | Process 1 input request |
+| `#1 ->` | Process 1 output line |
+| `1 => -4` | Process 1 termination receipt with signed status -4 |
 | `R`, `T`, `D` | Runnable, stopped, dead process state |
 | `?` | Substitution for invalid control bytes in assembly diagnostics |
 | `:` | Hexadecimal dump address separator |
@@ -1457,40 +1612,34 @@ The line editor, copy operations and assembler share a 758-byte workspace rather
 | Wear reservation | 500 changed-byte writes |
 | Wear warning / panic | 80,000 / 100,000 |
 
-## Testing and limitations
+## Memory footprint
 
-The `tests/` directory provides a host-side Arduino/EEPROM simulation and an AVR-target compile check. The regression harness includes the actual runtime implementation; it does not replace shell output, file allocation or VM execution with prepared answers. Test code is kept outside the Arduino sketch directory.
+The Uno has three different kinds of memory. Flash holds the firmware; SRAM holds the working state; EEPROM keeps your files when the power goes away.
 
-Run the host tests on a machine with GCC and its AddressSanitizer and UndefinedBehaviorSanitizer support:
+| Resource | Capacity | Reported usage |
+| --- | ---: | --- |
+| Sketch flash | 32,256 bytes | **67%** |
+| SRAM (global variables) | 2,048 bytes | **63%** |
+| EEPROM | 1,024 bytes | 8 bytes metadata, 1,012 bytes file pages, 4 bytes reserved |
 
-```sh
-./tests/run-tests.sh
+```text
+Flash  [####################----------] 67%
+SRAM   [###################-----------] 63% global variables
+EEPROM [metadata |    file pages    | reserved]
 ```
 
-The script builds the runtime as C++11 with `-Wall -Wextra -Wpedantic -Werror`, sanitizers and a separately linked sketch startup test. `CXX` can select an appropriate compiler. The AVR ABI check requires a Clang build with the AVR target and binutils `file`/`size` utilities:
+> [!NOTE]
+> The flash and global-variable percentages are the maintainer's reported Arduino build figures, not a fresh measurement of this release. The exact linked sizes depend on the Arduino core, compiler and build options. The remaining SRAM is shared by the stack and temporary local variables; it is not all available for files or processes. Check the Arduino IDE's memory report when compiling.
 
-```sh
-./tests/check-avr.sh
-```
+The runtime shares one 758-byte SRAM workspace among the editor, assembler and file operations. Eight fixed process slots hold registers and state, while instructions are fetched directly from EEPROM. Constant terminal strings are kept in program memory. No heap-backed file buffers or per-process copies of executable files are needed.
 
-`AVR_CLANG` can select the compiler. This check uses declaration-only AVR/Arduino ABI headers to compile relocatable ATmega328P objects. It does not link an Arduino firmware or substitute for compiling against the official Arduino AVR core.
+## Good to know
 
-The regression suite covers:
-
-- Filesystem mount, invalid images, padding, erasure, allocation, fragmentation, directory lifetime, simulated power cuts and 320 deterministic model-checked filesystem operations.
-- Shell validation, help order, safe mode, soft-off, editor controls, line history, partial lines and failed saves.
-- All 34 instruction mnemonics, relative and absolute addressing, signed arithmetic, malformed decoding and 3,000 deterministic malformed-source cases.
-- Uno GPIO/PWM boundaries, rejected hardware operations, PID rollover, process signals and executable mutation protection.
-- Reproduction of a directory-qualified seven-instruction program, exact assembled bytes, file hex dumps, page diagnostics and terminal interactions across quantum boundaries.
-- All 256 process input/output byte values, malformed and overflowing input, cancellation, CRLF handling and isolation from subsequent shell commands.
-- Zen execution exceeding the ordinary quantum, immediate launch scheduling and isolation from other runnable processes.
-
-The recorded host run passed **151,675 assertions**, plus the separately linked startup smoke test. The ATmega328P object check succeeded; the runtime object reported 28,635 bytes of text, 13 bytes of initialized data and 1,042 bytes of BSS, and the sketch object reported 12 bytes of text. These are relocatable object-section totals, not the final linked firmware footprint. The official Arduino AVR core and AVR linker libraries were unavailable in the test environment, so actual sketch linking and physical board verification remain outstanding.
-
-> [!IMPORTANT]
-> Host simulation and AVR object compilation do not establish physical EEPROM endurance, actual AVR stack high-water usage, electrical GPIO behaviour or a fully linked uploadable firmware. Verify the sketch against the official Arduino AVR Boards core and test it on the target board before relying on it in an embedded application.
-
-Ostrica intentionally has a small scope: no POSIX compatibility, arbitrary native code, nested directories, heap, filesystem journal, user-defined signal handlers, preemptive scheduler, separate serial transport or electrical safety interlock. It is designed as a compact operating environment for a resource-constrained microcontroller, not a certified real-time or safety-critical platform.
+- Start with `go` when exploring a program. `zn` can keep the shell occupied indefinitely if the program never exits or asks for input.
+- `^c` kills a process waiting for a terminal byte. It does not reset GPIO outputs or interrupt another process that is not waiting for input.
+- Keep a copy of important files outside the board. EEPROM writes are not transactional, and `ns` is destructive.
+- A preview is just that: `le` stops at its limit; `ct` shows the full file.
+- Keep the Arduino core and hardware in mind. Ostrica is not a native-code or POSIX OS, a preemptive scheduler, or a certified real-time or electrical safety platform.
 
 ## Design philosophy
 

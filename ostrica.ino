@@ -1,15 +1,12 @@
-namespace ostrica
-{
-    void initialize();
-    void run();
+namespace ostrica {
+void initialize();
+void run();
 }
 
-void setup()
-{
+void setup() {
     ostrica::initialize();
 }
 
-void loop()
-{
+void loop() {
     ostrica::run();
 }
