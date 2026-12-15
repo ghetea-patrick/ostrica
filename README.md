@@ -8,9 +8,6 @@ Ostrica takes a practical approach to embedded computing: keep the interface str
 
 **Version:** 1.1.0 · **Target:** Arduino Uno R3, ATmega328P · **Language:** C++11
 
-> [!TIP]
-> Looking for release notes and other projects? Visit **[wowland.org](https://wowland.org)**.
-
 ## Why Ostrica?
 
 A microcontroller normally runs a single firmware image. Making a small change, testing a different GPIO operation or trying a short program often means editing a sketch, compiling it and uploading it again.
