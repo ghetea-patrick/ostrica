@@ -1,5 +1,6 @@
 #pragma once
 
+#include "scramble.h"
 #include "storage.h"
 
 namespace ostrica {

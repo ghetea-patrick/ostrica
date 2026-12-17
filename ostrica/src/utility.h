@@ -6,7 +6,9 @@
 namespace ostrica {
 namespace utility {
 
+void wipe(void* memory, u16 length);
 bool isLowerLetter(int value);
+bool isDigit(char c);
 bool isUpperLetter(int value);
 bool isDirectoryChar(int value);
 bool isSpace(char value);

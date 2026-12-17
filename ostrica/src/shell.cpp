@@ -34,15 +34,23 @@ void warn() {
     if (driver::takeWearWarning()) errors::emit(Status::WearWarning);
 }
 
-void submit(char* line) {
-    if (power == Power::Off) {
-        char* text = utility::trim(line);
-        if (!*text) return;
-        errors::emit(utility::equalsFlash(text, PSTR("on")) ? restart() : Status::OnRequired);
-        return;
-    }
-    bool recovering = safe::active();
-    franca::Turn turn = franca::dispatch(line);
+Status changePower(Power next) {
+    if (!driver::checkpoint()) return Status::IoError;
+    if (driver::lmoActive()) safe::enter();
+    power = next;
+    return next == Power::Off ? Status::Off : Status::Ok;
+}
+
+void wake(char* line) {
+    char* text = utility::trim(line);
+    if (!*text) return;
+    errors::emit(utility::equalsFlash(text, PSTR("on")) ? restart() : Status::OnRequired);
+}
+
+void submit(char (&line)[kInputCapacity]) {
+    const bool recovering = safe::active();
+    const franca::Turn turn = franca::dispatch(line);
+    utility::wipe(line, sizeof(line));
     if (safe::active()) {
         if (!recovering) safe::enter();
         return;
@@ -54,38 +62,17 @@ void submit(char* line) {
 
 }
 
-Status format(const char* text) {
-    scramble::Salt salt;
-    Status status = scramble::parseSalt(text, salt);
-    if (status != Status::Ok) return status;
-    kernel::init();
-    aes::erase(workspace, sizeof(workspace));
-    if (!storage::format(salt)) {
-        safe::enter();
-        return Status::IoError;
-    }
-    system::clockInit();
-    paths::reset();
-    return Status::Ready;
-}
-
 Status restart() {
-    if (!driver::checkpoint()) return Status::IoError;
-    if (driver::locked()) safe::enter();
-    power = Power::Restart;
-    return Status::Ok;
+    return changePower(Power::Restart);
 }
 
 Status suspend() {
-    if (!driver::checkpoint()) return Status::IoError;
-    if (driver::locked()) safe::enter();
-    power = Power::Off;
-    return Status::Off;
+    return changePower(Power::Off);
 }
 
 void boot(bool restarted) {
     system::clockInit();
-    aes::erase(workspace, sizeof(workspace));
+    utility::wipe(workspace, sizeof(workspace));
     kernel::init();
     paths::reset();
     power = Power::Running;
@@ -105,9 +92,13 @@ void run() {
     u16 length = 0;
     Status status = io::readLine(line, sizeof(line), &length);
     system::updateClock();
-    if (status == Status::Ok) submit(line);
-    else errors::emit(status);
-    aes::erase(line, sizeof(line));
+    if (status == Status::Ok && power == Power::Running) {
+        submit(line);
+    } else {
+        if (status == Status::Ok) wake(line);
+        else errors::emit(status);
+        utility::wipe(line, sizeof(line));
+    }
     system::updateClock();
 }
 

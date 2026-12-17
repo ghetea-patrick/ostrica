@@ -1,6 +1,7 @@
 #pragma once
 
-#include "scramble.h"
+#include "errors.h"
+#include "salt.h"
 
 namespace ostrica {
 namespace storage {
@@ -19,8 +20,8 @@ struct FileEntry {
 };
 
 bool init();
-bool mount(scramble::Salt expected);
-bool format(scramble::Salt salt = scramble::kDefaultSalt);
+bool mount(Salt expected);
+bool format(Salt salt = kDefaultSalt);
 void unmount();
 bool mounted();
 

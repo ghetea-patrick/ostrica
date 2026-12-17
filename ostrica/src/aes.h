@@ -11,7 +11,6 @@ struct Block {
     u8 bytes[kSize];
 };
 
-void erase(void* memory, u16 length);
 void combine(Block& target, const Block& mask);
 void encrypt(Block& data, const Block& key);
 void decrypt(Block& data, const Block& key);

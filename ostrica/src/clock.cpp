@@ -1,4 +1,5 @@
 #include "clock.h"
+#include "board.h"
 #include "console.h"
 #include "driver.h"
 #include "io.h"
@@ -17,23 +18,23 @@ bool clockStarted = false;
 }
 
 [[noreturn]] void kernelPanic(Status status) {
-    driver::forget();
+    driver::close();
     console::closeOutput();
     errors::emit(status);
     io::printFlashLine(PSTR("!!!!!!!!!!!!!!!!!!!!!!!!"));
     io::flush();
-    driver::halt();
+    board::halt();
 }
 
 void clockInit() {
     uptimeValue = 0;
-    lastClockValue = driver::millis();
+    lastClockValue = board::millis();
     clockStarted = true;
 }
 
 void updateClock() {
     if (!clockStarted) clockInit();
-    u32 current = driver::millis();
+    u32 current = board::millis();
     if (current < lastClockValue || current >= kCounterPanicLimit) kernelPanic(Status::TimeExhausted);
     u32 elapsed = current - lastClockValue;
     lastClockValue = current;

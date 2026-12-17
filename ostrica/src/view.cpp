@@ -3,6 +3,7 @@
 #include "io.h"
 #include "pages.h"
 #include "paths.h"
+#include "utility.h"
 
 namespace ostrica {
 namespace view {
@@ -43,18 +44,18 @@ Status dumpHex(const storage::FileEntry& entry, u16 length) {
 }
 
 Status disk(const scramble::Key* key) {
-    static_assert(kDumpRowBytes == aes::kSize, "one physical block per dump row");
+    static_assert(kDumpRowBytes == driver::kBlockBytes, "one physical block per dump row");
     io::separator();
-    aes::Block block;
+    driver::Block block;
     Status status = Status::Ok;
-    for (u8 i = 0; i < scramble::kBlocks; ++i) {
+    for (u8 i = 0; i < driver::kBlockCount; ++i) {
         if (!driver::readBlock(i, block, key)) {
             status = Status::IoError;
             break;
         }
         hexRow(i * kDumpRowBytes, block.bytes, kDumpRowBytes);
     }
-    aes::erase(&block, sizeof(block));
+    utility::wipe(&block, sizeof(block));
     io::separator();
     return status;
 }

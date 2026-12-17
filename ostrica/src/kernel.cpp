@@ -153,7 +153,8 @@ bool terminate(Process& process, VmExit status) {
 }
 
 bool validSignal(Signal signal) {
-    return signal == Signal::Kill || signal == Signal::Term || signal == Signal::Cont || signal == Signal::Stop;
+    return signal == Signal::Kill || signal == Signal::Term ||
+           signal == Signal::Cont || signal == Signal::Stop;
 }
 
 Status setSignal(u16 processId, Signal signal) {

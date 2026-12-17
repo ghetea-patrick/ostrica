@@ -7,8 +7,18 @@ namespace utility {
 
 using namespace config;
 
+void wipe(void* memory, u16 length) {
+    volatile u8* bytes = static_cast<volatile u8*>(memory);
+    if (!bytes) return;
+    for (u16 i = 0; i < length; ++i) bytes[i] = 0;
+}
+
 bool isLowerLetter(int value) {
     return value >= 'a' && value <= 'z';
+}
+
+bool isDigit(char c) {
+    return c >= '0' && c <= '9';
 }
 
 bool isUpperLetter(int value) {
@@ -59,7 +69,7 @@ bool parseUnsigned(const char* text, u32 maximum, u32* value) {
     if (!text || !*text || !value) return false;
     u32 result = 0;
     for (; *text; ++text) {
-        if (*text < '0' || *text > '9') return false;
+        if (!isDigit(*text)) return false;
         u8 digit = static_cast<u8>(*text - '0');
         if (digit > maximum || result > (maximum - digit) / 10U) return false;
         result = result * 10U + digit;

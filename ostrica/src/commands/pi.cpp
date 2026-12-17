@@ -1,6 +1,6 @@
 #include "../commands.h"
-#include "../jobs.h"
 #include "../io.h"
+#include "../jobs.h"
 
 namespace ostrica {
 namespace commands {

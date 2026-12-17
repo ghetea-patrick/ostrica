@@ -1,6 +1,6 @@
 #include "../commands.h"
-#include "../view.h"
 #include "../memory.h"
+#include "../view.h"
 
 namespace ostrica {
 namespace commands {

@@ -80,7 +80,7 @@ char* stripListingPrefix(char* line) {
     char* probe = cursor;
     if (*probe == '#') ++probe;
     char* digits = probe;
-    while (*probe >= '0' && *probe <= '9') ++probe;
+    while (utility::isDigit(*probe)) ++probe;
     if (probe == digits) return cursor;
     while (utility::isSpace(*probe)) ++probe;
     return *probe == '|' ? utility::trim(probe + 1) : cursor;

@@ -1,7 +1,7 @@
 #include "vm.h"
+#include "board.h"
 #include "clock.h"
 #include "console.h"
-#include "driver.h"
 #include "isa.h"
 #include "pages.h"
 #include "utility.h"
@@ -110,21 +110,21 @@ VmExit pinOperation(Process& process, const isa::DecodedInstruction& instruction
     switch (opcode) {
         case Opcode::High:
         case Opcode::Low:
-            if (!driver::isDigitalPin(values.second)) return VmExit::InvalidPin;
-            driver::writeDigital(static_cast<u8>(values.second), opcode == Opcode::High);
+            if (!board::isDigitalPin(values.second)) return VmExit::InvalidPin;
+            board::writeDigital(static_cast<u8>(values.second), opcode == Opcode::High);
             break;
         case Opcode::DigitalInput:
-            if (!driver::isDigitalPin(values.second)) return VmExit::InvalidPin;
-            writeResult(process, instruction.first, driver::readDigital(static_cast<u8>(values.second)));
+            if (!board::isDigitalPin(values.second)) return VmExit::InvalidPin;
+            writeResult(process, instruction.first, board::readDigital(static_cast<u8>(values.second)));
             break;
         case Opcode::AnalogInput:
-            if (!driver::isAnalogPin(values.second)) return VmExit::InvalidPin;
-            writeResult(process, instruction.first, driver::readAnalog(static_cast<u8>(values.second)));
+            if (!board::isAnalogPin(values.second)) return VmExit::InvalidPin;
+            writeResult(process, instruction.first, board::readAnalog(static_cast<u8>(values.second)));
             break;
         case Opcode::Pwm:
-            if (!driver::isPwmPin(values.first)) return VmExit::InvalidPin;
+            if (!board::isPwmPin(values.first)) return VmExit::InvalidPin;
             if (values.second > kPwmMax) return VmExit::InvalidPwmDuty;
-            driver::writePwm(static_cast<u8>(values.first), static_cast<u8>(values.second));
+            board::writePwm(static_cast<u8>(values.first), static_cast<u8>(values.second));
             break;
         default:
             return VmExit::InvalidOpcode;

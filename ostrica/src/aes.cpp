@@ -1,4 +1,5 @@
 #include "aes.h"
+#include "utility.h"
 #include <avr/pgmspace.h>
 
 namespace ostrica {
@@ -83,7 +84,7 @@ void substituteAndShift(Block& block, bool inverse) {
         shifted.bytes[i] = pgm_read_byte(box + block.bytes[index]);
     }
     block = shifted;
-    erase(&shifted, sizeof(shifted));
+    utility::wipe(&shifted, sizeof(shifted));
 }
 
 void changeFirstWord(Block& roundKey, u8 round) {
@@ -106,12 +107,6 @@ void rewindKey(Block& roundKey, u8 round) {
 
 }
 
-void erase(void* memory, u16 length) {
-    volatile u8* bytes = static_cast<volatile u8*>(memory);
-    if (!bytes) return;
-    for (u16 i = 0; i < length; ++i) bytes[i] = 0;
-}
-
 void combine(Block& target, const Block& mask) {
     for (u8 i = 0; i < kSize; ++i) target.bytes[i] ^= mask.bytes[i];
 }
@@ -125,7 +120,7 @@ void encrypt(Block& data, const Block& key) {
         advance(roundKey, round);
         combine(data, roundKey);
     }
-    erase(&roundKey, sizeof(roundKey));
+    utility::wipe(&roundKey, sizeof(roundKey));
 }
 
 void decrypt(Block& data, const Block& key) {
@@ -138,7 +133,7 @@ void decrypt(Block& data, const Block& key) {
         combine(data, roundKey);
         if (round > 1) mix(data, true);
     }
-    erase(&roundKey, sizeof(roundKey));
+    utility::wipe(&roundKey, sizeof(roundKey));
 }
 
 }

@@ -1,8 +1,8 @@
 #include "driver.h"
 #include "clock.h"
+#include "utility.h"
 #include <Arduino.h>
 #include <EEPROM.h>
-#include <stdlib.h>
 
 namespace ostrica {
 namespace driver {
@@ -11,18 +11,20 @@ using namespace config;
 
 namespace {
 
-using aes::Block;
 using scramble::Direction;
 using scramble::Key;
 
-struct Session {
+static_assert(kEepromSize % kBlockBytes == 0, "complete storage blocks");
+static_assert(kSignatureFirstAddress == 0, "publish the signature last");
+
+struct LockedSession {
     Key key;
     Block cache;
     u8 number;
     bool active;
 };
 
-Session session = {};
+LockedSession session = {};
 u32 writeCount = 0;
 u32 reservedThrough = 0;
 bool wearTracking = false;
@@ -38,44 +40,48 @@ bool physicalWrite(u16 address, u8 value) {
 }
 
 bool storeBlock(u8 number, const Block& data) {
-    if (number >= scramble::kBlocks) return false;
-    const u16 base = number * aes::kSize;
-    for (u8 i = 0; i < aes::kSize; ++i) {
+    if (number >= kBlockCount) return false;
+    const u16 base = number * kBlockBytes;
+    for (u8 i = 0; i < kBlockBytes; ++i) {
         if (!physicalWrite(base + i, data.bytes[i])) return false;
     }
     return true;
 }
 
-bool load(u8 number) {
-    if (!session.active || number >= scramble::kBlocks) return false;
+bool loadBlock(u8 number) {
+    if (!session.active || number >= kBlockCount) return false;
     if (session.number == number) return true;
-    session.number = scramble::kBlocks;
+    session.number = kBlockCount;
     if (!readBlock(number, session.cache, &session.key)) return false;
     session.number = number;
     return true;
 }
 
-bool oneBlock(u16 address, u8 length) {
-    return length && address < kEepromSize && address % aes::kSize + length <= aes::kSize;
+u8 blockNumber(u16 address) {
+    return static_cast<u8>(address / kBlockBytes);
+}
+
+bool fitsInBlock(u16 address, u8 length) {
+    return length && address < kEepromSize && address % kBlockBytes + length <= kBlockBytes;
 }
 
 bool commit(u16 address, const u8* values, u8 length) {
-    if (!values || !oneBlock(address, length)) return false;
+    if (!values || !fitsInBlock(address, length)) return false;
     if (!session.active) {
         for (u8 i = 0; i < length; ++i) {
             if (!physicalWrite(address + i, values[i])) return false;
         }
         return true;
     }
-    const u8 number = static_cast<u8>(address / aes::kSize);
-    if (!load(number)) return false;
-    const u8 offset = address % aes::kSize;
+    const u8 number = blockNumber(address);
+    if (!loadBlock(number)) return false;
+    const u8 offset = address % kBlockBytes;
     for (u8 i = 0; i < length; ++i) session.cache.bytes[offset + i] = values[i];
     Block cipher = session.cache;
     const bool ok = scramble::transform(cipher, number, session.key, Direction::Lock) &&
                     storeBlock(number, cipher);
-    aes::erase(&cipher, sizeof(cipher));
-    if (!ok) session.number = scramble::kBlocks;
+    utility::wipe(&cipher, sizeof(cipher));
+    if (!ok) session.number = kBlockCount;
     return ok;
 }
 
@@ -99,34 +105,52 @@ void account(u8 changes) {
 
 }
 
-bool locked() {
+bool lmoActive() {
     return session.active;
 }
 
-void forget() {
-    aes::erase(&session, sizeof(session));
+void close() {
+    utility::wipe(&session, sizeof(session));
+    wearTracking = false;
+    writeCount = 0;
+    reservedThrough = 0;
+    wearWarningPending = false;
+    wearWarningIssued = false;
 }
 
-void useLocked(const scramble::Key& key) {
-    forget();
+bool beginLmo(const scramble::Key& key) {
+    if (session.active || wearTracking) return false;
     session.key = key;
-    session.number = scramble::kBlocks;
+    session.number = kBlockCount;
     session.active = true;
+    return true;
 }
 
-bool readBlock(u8 number, aes::Block& data, const scramble::Key* key) {
-    if (number >= scramble::kBlocks) return false;
-    const u16 address = number * aes::kSize;
-    for (u8 i = 0; i < aes::kSize; ++i) data.bytes[i] = EEPROM.read(static_cast<int>(address + i));
+bool initializeDisk(const u8 (&header)[kMetadataBytes]) {
+    if (session.active || wearTracking) return false;
+    if (!physicalWrite(kSignatureFirstAddress, kErasedByte)) return false;
+    for (u16 address = kMetadataBytes; address < kEepromSize; ++address) {
+        if (!physicalWrite(address, kErasedByte)) return false;
+    }
+    for (u16 address = kMetadataBytes; address > 0; --address) {
+        if (!physicalWrite(address - 1, header[address - 1])) return false;
+    }
+    return true;
+}
+
+bool readBlock(u8 number, Block& data, const scramble::Key* key) {
+    if (number >= kBlockCount) return false;
+    const u16 address = number * kBlockBytes;
+    for (u8 i = 0; i < kBlockBytes; ++i) data.bytes[i] = EEPROM.read(static_cast<int>(address + i));
     return !key || scramble::transform(data, number, *key, Direction::Unlock);
 }
 
-scramble::Salt physicalSalt() {
+Salt physicalSalt() {
     return {EEPROM.read(kSignatureFirstAddress), EEPROM.read(kSignatureSecondAddress)};
 }
 
-bool replaceSalt(scramble::Salt salt) {
-    if (session.active || !scramble::validDigits(salt.first, salt.second)) return false;
+bool replaceSalt(Salt salt) {
+    if (session.active || !salt.valid()) return false;
     return physicalWrite(kSignatureFirstAddress, salt.first) &&
            physicalWrite(kSignatureSecondAddress, salt.second);
 }
@@ -136,12 +160,12 @@ bool convert(const scramble::Key& key, scramble::Direction direction) {
     if (direction != Direction::Lock && direction != Direction::Unlock) return false;
     Block data;
     bool ok = true;
-    for (u8 step = 0; step < scramble::kBlocks && ok; ++step) {
-        u8 number = direction == Direction::Lock ? step : scramble::kBlocks - 1 - step;
+    for (u8 step = 0; step < kBlockCount && ok; ++step) {
+        u8 number = direction == Direction::Lock ? step : kBlockCount - 1 - step;
         ok = readBlock(number, data, nullptr) &&
              scramble::transform(data, number, key, direction) && storeBlock(number, data);
     }
-    aes::erase(&data, sizeof(data));
+    utility::wipe(&data, sizeof(data));
     return ok;
 }
 
@@ -151,14 +175,15 @@ bool readByte(u16 address, u8* value) {
         *value = EEPROM.read(static_cast<int>(address));
         return true;
     }
-    if (!load(static_cast<u8>(address / aes::kSize))) return false;
-    *value = session.cache.bytes[address % aes::kSize];
+    if (!loadBlock(blockNumber(address))) return false;
+    *value = session.cache.bytes[address % kBlockBytes];
     return true;
 }
 
 bool writeBytes(u16 address, const u8* values, u8 length) {
-    if (!values || !oneBlock(address, length)) return false;
-    if (wearTracking && address <= kWearCountAddress && address + length > kWearCountAddress) return false;
+    if (!values || !fitsInBlock(address, length)) return false;
+    if (!wearTracking || address <= kWearCountAddress) return false;
+    if (address + length > kReservedPage * kPageSize) return false;
     u8 changes = 0;
     for (u8 i = 0; i < length; ++i) {
         u8 old;
@@ -166,12 +191,9 @@ bool writeBytes(u16 address, const u8* values, u8 length) {
         if (old != values[i]) ++changes;
     }
     if (!changes) return true;
-    if (wearTracking) {
-        if (writeCount > kWearPanicLimit - changes) system::kernelPanic(Status::WearExhausted);
-        if (!reserve(writeCount + changes)) return false;
-    }
-    if (!commit(address, values, length)) return false;
-    if (wearTracking) account(changes);
+    if (writeCount > kWearPanicLimit - changes) system::kernelPanic(Status::WearExhausted);
+    if (!reserve(writeCount + changes) || !commit(address, values, length)) return false;
+    account(changes);
     return true;
 }
 
@@ -191,23 +213,8 @@ bool loadWriteCount() {
     return true;
 }
 
-void setWearTracking(bool enabled) {
-    wearTracking = enabled;
-    if (!enabled) wearWarningPending = false;
-}
-
 bool checkpoint() {
     return !wearTracking || reserve(writeCount);
-}
-
-bool resetWriteCount() {
-    if (session.active || !physicalWrite(kWearCountAddress, 0)) return false;
-    wearTracking = false;
-    writeCount = 0;
-    reservedThrough = 0;
-    wearWarningPending = false;
-    wearWarningIssued = false;
-    return true;
 }
 
 bool takeWearWarning() {
@@ -218,50 +225,6 @@ bool takeWearWarning() {
 
 u32 reportedWrites() {
     return (writeCount / kWearReportScale) * kWearReportScale;
-}
-
-u32 millis() {
-    return static_cast<u32>(::millis());
-}
-
-bool isDigitalPin(u16 pin) {
-    return pin >= kDigitalPinMin && pin <= kDigitalPinMax;
-}
-
-bool isAnalogPin(u16 pin) {
-    return pin < kAnalogChannelCount || (pin >= kAnalogPinBase && pin < kAnalogPinBase + kAnalogChannelCount);
-}
-
-bool isPwmPin(u16 pin) {
-    switch (pin) {
-        case 3: case 5: case 6: case 9: case 10: case 11: return true;
-        default: return false;
-    }
-}
-
-void writeDigital(u8 pin, bool high) {
-    ::pinMode(pin, OUTPUT);
-    ::digitalWrite(pin, high ? HIGH : LOW);
-}
-
-u16 readDigital(u8 pin) {
-    ::pinMode(pin, INPUT);
-    return static_cast<u16>(::digitalRead(pin));
-}
-
-u16 readAnalog(u8 pin) {
-    u8 channel = pin < kAnalogChannelCount ? pin : static_cast<u8>(pin - kAnalogPinBase);
-    ::pinMode(static_cast<u8>(kAnalogPinBase + channel), INPUT);
-    return static_cast<u16>(::analogRead(channel));
-}
-
-void writePwm(u8 pin, u8 value) {
-    ::pinMode(pin, OUTPUT);
-    ::analogWrite(pin, value);
-}
-
-[[noreturn]] void halt() {
-    ::abort();
 }
 
 }

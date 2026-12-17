@@ -17,8 +17,8 @@ bool readPage(u16 page, u8* bytes) {
     return true;
 }
 
-constexpr u8 kBatchPages = aes::kSize / kPageSize;
-static_assert(kBatchPages * kPageSize == aes::kSize, "whole pages per cipher block");
+constexpr u8 kBatchPages = driver::kBlockBytes / kPageSize;
+static_assert(kBatchPages * kPageSize == driver::kBlockBytes, "whole pages per cipher block");
 
 u8 batchSize(u16 page, u16 remaining) {
     u8 room = kBatchPages - page % kBatchPages;
@@ -155,8 +155,8 @@ bool findAllocation(u16 needed, u16* startPage) {
 
 bool eraseRegion(u16 startPage, u16 pages) {
     if (startPage < kFirstDataPage || static_cast<u32>(startPage) + pages > kReservedPage) return false;
-    u8 erased[aes::kSize];
-    for (u8 i = 0; i < aes::kSize; ++i) erased[i] = kErasedByte;
+    u8 erased[driver::kBlockBytes];
+    for (u8 i = 0; i < driver::kBlockBytes; ++i) erased[i] = kErasedByte;
     for (u16 offset = 0; offset < pages;) {
         const u16 page = startPage + offset;
         const u8 count = batchSize(page, pages - offset);
@@ -173,7 +173,7 @@ bool writeRecord(u16 startPage, u16 allocationPages, const storage::Path& path,
     u16 required = pagesForLength(length);
     if (required > allocationPages || startPage < kFirstDataPage) return false;
     if (static_cast<u32>(startPage) + allocationPages > kReservedPage) return false;
-    u8 bytes[aes::kSize];
+    u8 bytes[driver::kBlockBytes];
     u16 consumed = 0;
     for (u16 offset = 0; offset < required;) {
         u16 page = startPage + offset;

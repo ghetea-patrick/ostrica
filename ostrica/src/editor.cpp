@@ -87,7 +87,7 @@ Status appendLine(EditorState& state, const char* text, u16 length) {
         u8 value = static_cast<u8>(text[index]);
         if (!utility::isTextByte(value) || value == '\n' || value == '\r') return Status::InvalidByte;
     }
-    if (state.insertedBreak != kNoOffset && state.length <= state.insertedBreak) state.insertedBreak = kNoOffset;
+    if (state.length <= state.insertedBreak) state.insertedBreak = kNoOffset;
     if (needsBreak) {
         state.insertedBreak = state.length;
         workspace[state.length++] = '\n';
@@ -171,7 +171,8 @@ bool handle(const storage::Path& path, EditorState& state, const char* line, u16
 
 EditorControl control(char key) {
     for (u8 index = 0; index < static_cast<u8>(EditorControl::Count); ++index) {
-        if (key == static_cast<char>(pgm_read_byte(kEditorKeys + index))) return static_cast<EditorControl>(index);
+        const char binding = static_cast<char>(pgm_read_byte(kEditorKeys + index));
+        if (key == binding) return static_cast<EditorControl>(index);
     }
     return EditorControl::None;
 }

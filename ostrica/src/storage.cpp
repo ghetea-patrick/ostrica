@@ -59,11 +59,15 @@ bool removeGhostDirectory(u8 directory) {
     return true;
 }
 
-bool scan() {
+void resetIndex() {
     ready = false;
     files = 0;
     usedPages = 0;
     endPage = kFirstDataPage;
+}
+
+bool scan() {
+    resetIndex();
     u8 ghostStack[kMaxGhostDirectories];
     u8 ghostCount = 0;
     if (!readGhostStack(ghostStack, &ghostCount) || !pages::isFreePage(kReservedPage)) return false;
@@ -106,8 +110,8 @@ Status finishMutation() {
 }
 
 void unmount() {
-    ready = false;
-    driver::setWearTracking(false);
+    resetIndex();
+    driver::close();
 }
 
 bool mounted() {
@@ -185,42 +189,33 @@ u16 freePageCount() {
     return static_cast<u16>(kDataPageCount - usedPages);
 }
 
-bool format(scramble::Salt salt) {
-    if (!scramble::validDigits(salt.first, salt.second)) return false;
+bool format(Salt salt) {
+    if (!salt.valid()) return false;
     unmount();
-    driver::forget();
-    if (!driver::writeByte(kSignatureFirstAddress, kErasedByte)) return false;
-    u8 stack[kMaxGhostDirectories] = {'~'};
-    if (!writeGhostStack(stack, 1)) return false;
-    for (u16 address = kMetadataBytes; address < kEepromSize; ++address) {
-        if (!driver::writeByte(address, kErasedByte)) return false;
-    }
-    if (!driver::resetWriteCount()) return false;
-    if (!driver::writeByte(kSignatureSecondAddress, salt.second) ||
-        !driver::writeByte(kSignatureFirstAddress, salt.first)) return false;
-    driver::setWearTracking(true);
-    if (scan()) return true;
-    unmount();
-    return false;
+    u8 header[kMetadataBytes];
+    for (u8 i = 0; i < kMetadataBytes; ++i) header[i] = kErasedByte;
+    header[kSignatureFirstAddress] = salt.first;
+    header[kSignatureSecondAddress] = salt.second;
+    header[kWearCountAddress] = 0;
+    header[kGhostStackAddress] = '~';
+    return driver::initializeDisk(header) && mount(salt);
 }
 
-bool mount(scramble::Salt expected) {
-    unmount();
-    u8 first, second;
-    if (!driver::readByte(kSignatureFirstAddress, &first) ||
-        !driver::readByte(kSignatureSecondAddress, &second)) return false;
-    if (first != expected.first || second != expected.second) return false;
-    if (scan() && driver::loadWriteCount()) return true;
+bool mount(Salt expected) {
+    if (ready || !expected.valid()) return false;
+    Salt found;
+    if (driver::readByte(kSignatureFirstAddress, &found.first) &&
+        driver::readByte(kSignatureSecondAddress, &found.second) &&
+        found == expected && scan() && driver::loadWriteCount()) return true;
     unmount();
     return false;
 }
 
 bool init() {
     unmount();
-    driver::forget();
     u8 first;
     if (!driver::readByte(kSignatureFirstAddress, &first)) return false;
-    if (first != kErasedByte) return mount(scramble::kDefaultSalt);
+    if (first != kErasedByte) return mount(kDefaultSalt);
     for (u16 address = 1; address < kEepromSize; ++address) {
         u8 value;
         if (!driver::readByte(address, &value) || value != kErasedByte) return false;
@@ -359,7 +354,9 @@ Status removeDirectory(u8 directory) {
 
 Status renameDirectory(u8 oldName, u8 newName) {
     if (!ready) return Status::IoError;
-    if (oldName == '/' || oldName == '~' || newName == '/' || newName == '~') return Status::DirectoryProtected;
+    if (oldName == '/' || oldName == '~' || newName == '/' || newName == '~') {
+        return Status::DirectoryProtected;
+    }
     if (!utility::isUpperLetter(oldName) || !utility::isUpperLetter(newName)) return Status::InvalidPath;
     if (!directoryExists(oldName)) return Status::DirectoryNotFound;
     if (oldName == newName) return Status::SamePath;

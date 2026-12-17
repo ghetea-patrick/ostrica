@@ -1,11 +1,11 @@
 #include "../commands.h"
-#include "../shell.h"
+#include "../memory.h"
 
 namespace ostrica {
 namespace commands {
 
 Status ns(const Args& args) {
-    return shell::format(args.first);
+    return memory::format(args.first);
 }
 
 }

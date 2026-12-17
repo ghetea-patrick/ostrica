@@ -1,6 +1,6 @@
 #include "../commands.h"
-#include "../io.h"
 #include "../driver.h"
+#include "../io.h"
 
 namespace ostrica {
 namespace commands {
