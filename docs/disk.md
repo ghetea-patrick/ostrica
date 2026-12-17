@@ -1,17 +1,19 @@
-# How a file fits in 1 KiB
+# Follow a file through storage
 
-[Ostrica 2.0](../README.md)  /  [Commands](commands.md)  /  [Examples](examples.md)  /  [Messages](errors.md#messages)
+[Ostrica](../README.md) · [Commands](commands.md) · [Examples](examples.md) · [Messages](errors.md#messages)
+
+Where does a nine-byte note go? A little of it sits beside its filename. The rest starts on the next page. Let’s find every letter.
+
+[Read a dump](#inside-storage) · [Find the note](#find-egg-bacon-in-the-dump) · [Count pages](#how-many-pages-will-i-need) · [Free space](#plenty-free-still-wont-fit) · [Writes](#the-write-counter)
 
 > [!NOTE]
-> The rows below show what a readable disk looks like. With a locked disk, supply the password and salt to `ds`. A bare `ds` always shows physical bytes.
+> These examples use a plain disk. On a locked disk, supply the password and salt to [`ds`](memory.md#three-ways-to-use-ds). A bare `ds` always shows the physical bytes.
 
-[Inside EEPROM](#inside-eeprom)
+## Inside storage
 
-## Inside EEPROM
+Each bar in `ds` separates four-byte pages. A row holds four pages. The address on the left counts bytes in hexadecimal. `df` counts pages in decimal.
 
-Let’s read a disk with our own eyes. All you need are the outputs of `df` and `ds`. Each bar in `ds` separates four-byte pages. A row holds four pages. The address on the left counts bytes in hexadecimal. `df` counts pages in decimal.
-
-![Eight bytes of metadata, 1,012 file bytes and a four-byte reserved page fill the chip.](../images/layout.png)
+![The first two rows and last two rows of ds. Cells 0000 to 0007 hold the header. File pages begin at 0008 and end at 03FB. The last four cells are reserved.](../images/layout.png)
 
 | Address in hex | What you’re looking at |
 | --- | --- |
@@ -41,22 +43,15 @@ mk B
 ed D/a "Egg Bacon"
 ```
 
-```text
-~$ ds
-........................
-0000: 04 02 01 7E | 42 FF FF FF | 44 61 45 67 | FF 67 20 42
-0010: FF 61 63 6F | FF 6E FF FF | FF FF FF FF | FF FF FF FF
-```
+Now ask for `ds`. Read across the first eight cells.
 
-Start at address `0000` and read the first two groups.
+![The dump starts with 04 02 for salt 42, 01 for a 500-write reservation, 7E 42 for empty home and B, then three FF slots. The next eight cells belong to D/a.](../images/header.png)
 
-![Addresses 00 and 01 hold 04 and 02. 02 holds a reservation of 01. The five folder slots hold home, B and three unused bytes.](../images/header.png)
-
-We have a valid signature and a reservation up to 500 writes. Home and B are empty. D has left the stack. Its name is about to turn up in a file header.
+We have a valid signature and a reservation up to 500 writes. Home and B are empty. D has left the list of empty folders. Its name is about to turn up in a file header.
 
 `df` gave us `(D/a) | 2`. Start at page 2, which is `2 × 4 = 8` bytes from the beginning. That lands us halfway across the first dump row.
 
-![Pages 2 to 5 contain the D/a file header, nine bytes spelling Egg Bacon and two padding bytes.](../images/pages.png)
+![Two dump rows, then pages 2 through 5. The first page names D/a, and each following page starts with FF. Three more bytes fit per continuation.](../images/pages.png)
 
 - The first two bytes, `44 61`, spell D and a. The next two, `45 67`, give us **Eg**.
 - A leading `FF` followed by a used byte continues the same file. Drop that marker and read `67 20 42` as **g**, space, **B**.
@@ -67,33 +62,11 @@ Put the nine payload bytes together and you have **Egg Bacon**. There’s no ext
 
 ### Now take it out
 
-```text
-~$ rm D/a
--a
-~$ ds
-........................
-0000: 04 02 01 7E | 42 FF FF FF | FF FF FF FF | FF FF FF FF
-0010: FF FF FF FF | FF FF FF FF | FF FF FF FF | FF FF FF FF
-```
+Remove the file with `rm D/a`. Compare the first three rows before and after.
 
-The same four pages are free again. D had one file and now has none, so D itself is gone. B and home are still in their two slots. The reservation byte is still `01`. We haven’t used up that group of writes.
+![The first three dump rows before and after rm D/a. The four file pages become FF. The header, B and home are unchanged.](../images/removed.png)
 
-### A second disk from the Uno
-
-Here’s a larger example from an earlier board session. Its `04 03` signature is the old default. Open that plaintext disk with `ok 43` in v2. The source `A/a` occupies 14 pages. There are two copies of the executable, eight pages each. These selected rows come from the captured EEPROM image.
-
-![In this legacy capture A/a starts on page 2, home b on 16, A/b on 24 and free space on 32. The last page stays reserved.](../images/legacy.png)
-
-```text
-0000: 04 03 02 FF | FF FF FF FF | 41 61 5A 5A | FF 20 46 0A
-0040: 7E 62 17 00 | FF 00 17 01 | FF 00 7E ED | FF 00 19 01
-0050: FF 00 CC 01 | FF 02 7E F8 | FF 00 00 00 | FF 00 FF FF
-0060: 41 62 17 00 | FF 00 17 01 | FF 00 7E ED | FF 00 19 01
-```
-
-The reservation is `02`, or 1,000. All five empty-folder slots are free. The header `41 61` says `A/a`. Skip the continuation marker and the first line reads `5A 5A 20 46 0A`, or `ZZ F` followed by a line feed.
-
-Now compare `0040` and `0060`. Only the folder letter changes. Strip the first two bytes and the continuation markers from either copy. The first six content bytes are `17 00 00 17 01 00`. Base opcode `17` in hex is 23 in decimal. That’s `ZZ F` followed by `ZZ S`. You can read the program straight off the disk.
+All four pages are free again. D had one file and now has none, so D itself is gone. B and home are still in their two slots. The reservation byte is still `01`. We haven’t used up that group of writes.
 
 ### How many pages will I need?
 
@@ -113,9 +86,9 @@ For a longer file, take two bytes off its length, divide by three, round up and 
 
 ### Plenty free, still won’t fit
 
-![Two separate free runs of three pages cannot fit a four-page file.](../images/gaps.png)
+![Pages 2 through 13 highlighted in four dump rows. Filled pages 2, 3, 7, 8, 12 and 13 divide the six free pages. The new note needs four in a row.](../images/gaps.png)
 
-Imagine that’s all the free space left. `fre` is 6, `max` is 3. Our nine-byte note needs four pages together, so we get `@frg`. A new file that needs seven pages would get `@sfu`. Moving a file to a different folder changes its name bytes and leaves it on the same pages.
+On this disk, the six green pages are all the free space left. `fre` is 6, `max` is 3. Our nine-byte note needs four pages together, so we get `@frg`. A new file that needs seven pages would get `@sfu`. Moving a file to a different folder changes its name bytes and leaves it on the same pages.
 
 Ostrica looks for the first free stretch long enough. A replacement can shrink where it sits, or grow into empty pages right after it. Otherwise it needs a separate stretch to write the replacement before erasing the original. Old trailing pages are cleared when a file shrinks. There’s no automatic compaction.
 

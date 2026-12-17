@@ -1,8 +1,8 @@
 # All 34 commands
 
-[Ostrica 2.0](../README.md)  /  [Commands](commands.md)  /  [Examples](examples.md)  /  [Messages](errors.md#messages)
+[Ostrica](../README.md) · [Commands](commands.md) · [Examples](examples.md) · [Messages](errors.md#messages)
 
-Click a command for a worked example. The numbers follow `hl` at the normal prompt. **Both** means the command also works at `#`. Recovery has its own numbering.
+Pick a command for an example. The numbers follow `hl` at the usual prompt. **Both** means you can use it in safe mode too. At `#` the shorter list counts from one again.
 
 > [!NOTE]
 > `<file>` means you need a file. `[folder]` means you can leave the folder out. Leave the brackets themselves out too. Inside a program, brackets do a different job. They mark an absolute jump.
@@ -26,7 +26,7 @@ Click a command for a worked example. The numbers follow `hl` at the normal prom
 | 15 | [`rm <path>`](examples.md#rm) | Normal | Delete a file or an empty folder. |
 | 16 | [`ec [text]`](examples.md#ec) | Normal | Echo the rest of the line. |
 | 17 | [`df`](examples.md#df) | Both | Show usage and file locations. In recovery, show size and physical header. |
-| 18 | [`ds [password] [salt]`](examples.md#ds) | Both | Dump all 1,024 bytes. A password requests a checked plaintext view. |
+| 18 | [`ds [password] [salt]`](examples.md#ds) | Both | Dump all 1,024 bytes. Add the password to see a readable copy. |
 | 19 | [`ns [salt]`](examples.md#ns) | Both | **Erase the disk** and create a fresh one. Default salt 42. |
 | 20 | [`pg <source> <destination>`](examples.md#pg) | Normal | Assemble source into a binary file. |
 | 21 | [`go <program>`](examples.md#go) | Normal | Launch a program for up to 16 instructions. |
@@ -36,17 +36,17 @@ Click a command for a worked example. The numbers follow `hl` at the normal prom
 | 25 | [`ex <pid>`](examples.md#ex) | Normal | Send TERM. The process exits with -15. |
 | 26 | [`kl <pid>`](examples.md#kl) | Normal | Send KILL. The process exits with -9. |
 | 27 | [`sg <signal> <pid>`](examples.md#sg) | Normal | Send 9, 15, 18 or 19 to kill, terminate, resume or pause. |
-| 28 | [`on`](examples.md#on) | Both | Restart Ostrica and discard the current session. |
+| 28 | [`on`](examples.md#on) | Both | Restart Ostrica. Takes no arguments. |
 | 29 | [`of`](examples.md#of) | Both | Suspend until `on`. Drop any locked session key. |
-| 30 | [`pw <password>`](examples.md#pw) | Both | Encrypt the entire physical disk once and return to recovery. |
+| 30 | [`pw <password>`](examples.md#pw) | Both | Lock the entire disk once and enter safe mode. |
 | 31 | [`ul <password> [salt]`](examples.md#ul) | Both | Use an encrypted disk through RAM. Keep the disk locked. |
-| 32 | [`jb <password> [salt]`](examples.md#jb) | Both | Decrypt the whole disk back to plaintext. |
-| 33 | [`ok <salt>`](examples.md#ok) | Both | Check a plaintext header and open the disk. |
-| 34 | [`sm [salt]`](examples.md#sm) | Both | Overwrite only the two plaintext header bytes. Default salt 42. |
+| 32 | [`jb <password> [salt]`](examples.md#jb) | Both | Remove the lock from the whole disk. |
+| 33 | [`ok <salt>`](examples.md#ok) | Both | Check the number on a plain disk and open it. |
+| 34 | [`sm [salt]`](examples.md#sm) | Both | Replace just the first two digits on a plain disk. Default 42. |
 
 A file can be `a`, `D/a`, `./a` or another [path](files.md). A PID is the decimal number after `#`. For `sg`, put the signal first. For `ds`, a salt always comes after a password.
 
 > [!IMPORTANT]
-> `ns` immediately erases the disk. `sm` and `pw` assume physical plaintext. If you’re at `#` and you’re unsure what’s on the chip, start with `df` and `ds`. [Pick the right way in](memory.md).
+> `ns` immediately erases the disk. Use `sm` and `pw` only on a plain disk. If you’re at `#` and you’re unsure what’s on the chip, start with `df` and `ds`. [Pick the right way in](memory.md).
 
 [See a full session](sessions.md) · [Recover a disk](recovery.md) · [Browse the source files](../ostrica/src/commands/)

@@ -1,8 +1,10 @@
 # Programs to copy
 
-[Ostrica 2.0](../README.md)  /  [Commands](commands.md)  /  [Examples](examples.md)  /  [Messages](errors.md#messages)
+[Ostrica](../README.md) · [Commands](commands.md) · [Examples](examples.md) · [Messages](errors.md#messages)
 
-Open `ed s` on a spare file, type one program and save with `^q`. Then `pg s b` makes the executable and `go b` starts it. To reuse `s`, clear its old text with `^u` at the first editor prompt.
+Start with `ed s`. Pick a program, type it in and save with `^q`. Then `pg s b` makes a runnable copy in `b` and `go b` starts it. Use spare letters for both files.
+
+Ready for another? Open `ed s` again and clear the old lines with `^u`.
 
 > [!TIP]
 > Copy just the lines inside each block. [See the same programs in a terminal](runs.md) for what to type at the prompts.
@@ -74,7 +76,7 @@ LO 13
 GG
 ```
 
-On an Uno, pin 13 drives the onboard LED. `HI` turns it on. The read gives you time to see it. Send `x` to let the program reach `LO`.
+On an Uno, [pin 13](pins.md) drives the onboard LED. `HI` turns it on. The read gives you time to see it. Send `x` to let the program reach `LO`.
 
 If you send `^c` at the read, the program exits with `-9` before it reaches `LO`. To switch the LED back off, run these two lines as a program.
 

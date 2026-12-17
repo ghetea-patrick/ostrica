@@ -1,8 +1,8 @@
 # Try every command
 
-[Ostrica 2.0](../README.md)  /  [Commands](commands.md)  /  [Examples](examples.md)  /  [Messages](errors.md#messages)
+[Ostrica](../README.md) · [Commands](commands.md) · [Examples](examples.md) · [Messages](errors.md#messages)
 
-Pick a name and try that example on its own. Each session starts fresh unless it says what’s already on disk. A prompt with nothing typed after it means we pressed Enter.
+Wondering what `ed` does with a pair of quotes? Or why `ls` gives you a different list after `cd`? Pick a command below. Each example starts on its own. An empty prompt in the middle of a session means we pressed Enter.
 
 > [!TIP]
 > Keep the examples in another tab alongside the [command list](commands.md). If you’d rather see how everything fits together, try [a whole shell session](sessions.md).
@@ -75,7 +75,7 @@ Here’s an example twelve and a half seconds into a session.
 ~500
 ```
 
-That little `~` means “about”. The display rounds down to hundreds. EEPROM remembers a reservation in groups of 500, and a restart picks up at the end of the reserved group. That’s why a single empty file can appear to cost 500 writes after `on`. [Read the counter byte](disk.md#the-write-counter) to see where that number came from.
+That little `~` means “about”. The display rounds down to hundreds. The board remembers a reservation in groups of 500, and a restart picks up at the end of the reserved group. That’s why a single empty file can appear to cost 500 writes after `on`. [Read the counter byte](disk.md#the-write-counter) to see where that number came from.
 
 ## Files and text
 
@@ -375,7 +375,7 @@ fre   | 249
 | `fre` | The total free space is 249 pages. |
 | `(D/a)` | The file starts at physical page 2. Multiply by four to get byte address 8. |
 
-The page numbers are decimal. A gap between `max` and `fre` means your free space is split into pieces. In recovery you’ll see `eep` and `sig` instead. We’ll [read the same file byte by byte](disk.md#inside-eeprom) in a moment.
+The page numbers are decimal. A gap between `max` and `fre` means your free space is split into pieces. In recovery you’ll see `eep` and `sig` instead. We’ll [read the same file byte by byte](disk.md#inside-storage) in a moment.
 
 ### ds
 
@@ -553,7 +553,7 @@ Here’s process 1 from the question program after one blank answer and one `y`.
 @pfn
 ```
 
-![The line #1 5/5 8 0 means PID 1, position 5 of 5, eight completed instructions and exit code zero.](../images/process.png)
+![The reply #1 5/5 8 0 means PID 1, position 5 of 5, eight completed instructions and exit code 0. An empty reply made the program repeat positions 0 to 2.](../images/process.png)
 
 Positions and size count instructions. The stored exit field starts at zero. Check `ps` to tell whether a zero means “finished happily” or “still going.” Write a PID as a decimal number from 1 through 65535, without the `#`. A valid number with no matching slot gives `@pfn`.
 
@@ -649,7 +649,7 @@ a
 ........................
 ```
 
-`on` checkpoints the write count, drops the process table, resets the session clock and opens the disk again. Success brings `@rdy` and a home prompt. If the disk won’t open, you get the recovery prompt. There’s no second fancy hello until a hardware startup.
+`on` always goes on a line by itself. It starts a fresh session, keeping your files and forgetting any locked session key. `@rdy` means you’re home. At `#`, use [the right command for your disk](memory.md#which-state-am-i-in).
 
 ### of
 
@@ -670,13 +670,15 @@ If you were using `ul`, the key is gone and the waiting prompt changes to `#`. T
 
 ## Locks and salts
 
+[Try the whole sequence](memory.md) if this is your first time. The board prints stars for the password. We type `EggBac42` wherever you see eight stars in a successful command.
+
 [`pw`](#pw) · [`ul`](#ul) · [`jb`](#jb) · [`ok`](#ok) · [`sm`](#sm)
 
 ### pw
 
 **Password** · `pw <password>`
 
-On a plaintext disk, try `short3`, `qwertyui`, `lemon@42` and finally `EggBac42` as the password. Only the last one passes all three checks.
+On a plain disk with `ed a Apple` already saved, try `short3`, `qwertyui`, `lemon@42` and finally `EggBac42` as the password. Only the last one passes all three checks.
 
 ```text
 ~$ pw ******
@@ -697,7 +699,7 @@ sig   | 06 BD
 `@lck` means the lock is in place. The password itself isn’t saved. The two bytes shown by `df` are now encrypted too.
 
 > [!IMPORTANT]
-> Stop after `@lck`. A second `pw` encrypts the ciphertext again. This example starts on a plain disk with a note named `a`.
+> Stop after `@lck`. A second `pw` can leave you with an unreadable disk. Use `ul` to work or `jb` to remove the lock.
 
 ### ul
 
@@ -720,7 +722,7 @@ Egg Bacon
 #
 ```
 
-The save went through the locked driver. To see Toast after `on`, repeat `ul EggBac42 37`.
+Only the copy in RAM was readable. The board saved Toast in encrypted form. To see Toast after `on`, repeat `ul EggBac42 37`.
 
 ### jb
 

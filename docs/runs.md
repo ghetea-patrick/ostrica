@@ -1,9 +1,11 @@
 # When a program has the terminal
 
-[Ostrica 2.0](../README.md)  /  [Commands](commands.md)  /  [Examples](examples.md)  /  [Messages](errors.md#messages)
+[Ostrica](../README.md) · [Commands](commands.md) · [Examples](examples.md) · [Messages](errors.md#messages)
+
+Who said `Hi`? Look to the left of the arrow. A number there belongs to the program that printed it.
 
 > [!NOTE]
-> The source examples live in [Programs to copy](programs.md). The numbers after `#` here are replies from Ostrica. Each new example starts with fresh slots.
+> Each example starts with a fresh process table. For just the lines to put in the editor, see [Programs to copy](programs.md).
 
 [Your first program](#your-first-program) · [A program with a question](#a-program-with-a-question) · [One byte at a time](#one-byte-at-a-time) · [The countdown, twice](#the-countdown-twice) · [Turn off the light](#turn-off-the-light) · [Two copies of one loop](#two-copies-of-one-loop) · [Assemble and run while locked](#assemble-and-run-while-locked)
 

@@ -1,6 +1,8 @@
 # Files, folders and the editor
 
-[Ostrica 2.0](../README.md)  /  [Commands](commands.md)  /  [Examples](examples.md)  /  [Messages](errors.md#messages)
+[Ostrica](../README.md) · [Commands](commands.md) · [Examples](examples.md) · [Messages](errors.md#messages)
+
+Two files called `a` can hold two different breakfasts. Put one at home and the other in D. The prompt tells you which one you’ll get.
 
 > [!TIP]
 > Use `ls /` to see folders and `ls ~` to see your notes at home. Those are two different lists.
@@ -92,7 +94,7 @@ There’s only one level of folders. `/~/a`, `D/a/b`, `../../a` and backslashes 
 
 ### The five empty folders
 
-A file carries its folder letter with it. An empty folder has no file to carry that letter, so Ostrica keeps a little stack of names in the first few bytes of EEPROM. There are **five slots**. Freshly formatted home takes one.
+A file carries its folder letter with it. An empty folder has no file to carry that letter, so Ostrica keeps a little stack of names in the first few bytes of storage. There are **five slots**. Freshly formatted home takes one.
 
 ```text
 ~$ mk A
@@ -119,7 +121,7 @@ A file carries its folder letter with it. An empty folder has no file to carry t
 ~ A B D E
 ```
 
-![Five bytes at addresses 03 to 07 store empty folders. Adding the first file releases a slot. Deleting the last file does not restore that folder.](../images/folders.png)
+![Each line shows the first sixteen storage bytes after a command. Bytes 03 through 07 hold the names of up to five empty folders. Adding C/c frees its folder slot.](../images/folders.png)
 
 A stored letter takes one slot. `FF` means a spare slot.
 
@@ -136,11 +138,11 @@ Watch C. Saving `C/c` takes C off the stack and closes the gap. Removing its las
 ........................
 [^o][^z][^y][^u][^s][^q][^c]
 #00 | Egg Bacon
-#01 | Apple Banana Orange
+#01 | Fruit
 #02 | ^z
 -
 #01 | ^y
-#01 | Apple Banana Orange
+#01 | Fruit
 #02 | ^s
 +a
 #02 | Toast
@@ -149,7 +151,7 @@ Watch C. Saving `C/c` takes C off the stack and closes the gap. Removing its las
 ~$ ct a
 """
 Egg Bacon
-Apple Banana Orange
+Fruit
 """
 ```
 
@@ -169,9 +171,9 @@ Raw shortcuts act immediately at a clean prompt. If your terminal uses Ctrl+S an
 
 ### How much can you undo?
 
-![Undo moves a line to the redo side. Clear moves all visible lines there. Typing a new line replaces the redo history.](../images/history.png)
+![The editor starts with Egg Bacon and Fruit. Undo moves Fruit to redo. Redo restores it. Clear lets you restore both lines until you type a new line.](../images/history.png)
 
-Here **Fruit** stands for the entire `Apple Banana Orange` line. Undo slides the boundary back one line. Redo slides it forward. All the bytes fit in the same 758-byte work area.
+Undo slides the boundary back one line. Redo slides it forward. All the bytes fit in the same 758-byte work area.
 
 Open the saved file again and try the bottom half of the diagram.
 
@@ -180,7 +182,7 @@ Open the saved file again and try the bottom half of the diagram.
 ........................
 [^o][^z][^y][^u][^s][^q][^c]
 #00 | Egg Bacon
-#01 | Apple Banana Orange
+#01 | Fruit
 #02 | ^u
 -
 #00 | ^y

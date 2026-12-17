@@ -1,133 +1,191 @@
-# Working with a locked disk
+# Work with a locked disk
 
-[Ostrica 2.0](../README.md)  /  [Commands](commands.md)  /  [Examples](examples.md)  /  [Messages](errors.md#messages)
+[Ostrica](../README.md) · [Commands](commands.md) · [Examples](examples.md) · [Messages](errors.md#messages)
 
-If all you want is to keep working on yesterday’s files, you probably want `ul`. The `u` is for *use*. The bytes can stay locked on the chip the entire time.
+Yesterday you saved `Eggs` in file `a`. Today you’d like to change it to `Toast` and keep the new list encrypted on the board. That’s what **Use Locked** is for.
 
-> [!IMPORTANT]
-> `pw` expects plaintext. `sm` writes plaintext directly. `ns` formats whatever is there. None asks for confirmation or tries to detect a previous lock. Keep a backup, keep power connected and wait for the receipt before sending another command.
+If you already locked a disk with `pw`, go straight to [Use it every day](#use-it-every-day). Picked your own two-digit number as well? [Put it after the password](#use-both-together).
 
-[Locked Memory Operations](#locked-memory-operations) · [Salt Memory Operations](#salt-memory-operations) · [Three ways to use ds](#three-ways-to-use-ds) · [Give a locked disk a new salt](#give-a-locked-disk-a-new-salt) · [Which state am I in?](#which-state-am-i-in) · [What the lock protects](#what-the-lock-protects) · [Under the hood](#under-the-hood)
+[Lock the disk](#locked-memory-operations) · [Change the salt](#salt-memory-operations) · [Use both](#use-both-together) · [Look inside](#three-ways-to-use-ds) · [Change a locked disk’s salt](#give-a-locked-disk-a-new-salt) · [Find your way in](#which-state-am-i-in)
 
 ## Locked Memory Operations
 
-Start on a **plaintext** disk. Choose exactly eight ASCII characters with at least one letter and at least one digit. Uppercase and lowercase both work. Changing the case changes the password. We’ll use `EggBac42` here. Please choose your own.
+Start on an ordinary, readable disk with its usual number, 42. We’ll call that a **plain disk**. Pick a spare letter and make a note.
 
-| Type this | Receipt | Where you end up |
-| --- | --- | --- |
-| `pw EggBac42` | `@lck` | At `#`. Every byte, including the two digits and the unused space, is encrypted. The password itself is never saved. |
-| `ul EggBac42` | `@lmo` | At `~$` on a default disk. The driver holds a derived key and one small working block in RAM. |
-| `jb EggBac42` | `@dec` | At `~$` with a plaintext disk. The next ordinary boot works again for salt 42. |
+```text
+~$ ed a Eggs
++a
+```
 
-`ul` and `jb` are two choices after `pw`. You can also use `jb` from inside an active `ul` session. You’ll have to supply the credentials again. A repeated valid `ul` keeps an already active locked session.
+Choose **exactly eight characters**. Use only `A–Z`, `a–z` and `0–9`, with at least one letter and one digit. Uppercase and lowercase both work, and they count as different letters. We’ll use `EggBac42` for the examples. Choose your own password and keep it somewhere safe.
 
-![The driver reads an encrypted 16-byte EEPROM block and decrypts it in RAM. On a change, it encrypts the updated block in RAM before any write to EEPROM.](../images/locked.png)
+> [!IMPORTANT]
+> Run `pw` **once**, on a plain disk. It takes exactly one password. Running it again encrypts the encrypted bytes and can make your files unrecoverable. Keep a backup and leave the power on until you get a reply.
 
-Open `ct a` under `ul` and the filesystem asks for the same bytes it always does. For each new group of 16 bytes the driver reads ciphertext, decrypts in SRAM and answers from that block. To save, it changes the working copy, encrypts the block and writes only the physical bytes that differ. There’s no later plaintext flush to worry about.
+### Lock it once
 
-File names, folder slots, page scans, free space, write reservations, assembly and running programs all use that same route. A process can fetch the next instruction without ever putting a readable executable back on the chip.
+Type `pw EggBac42`. Here’s what you’ll see.
+
+```text
+~$ pw ********
+@lck
+#
+```
+
+`@lck` means the disk is locked. Ostrica encrypted the lot, right down to the first two digits and all the empty space. It forgot the password and put you in safe mode. The `#` is expected.
+
+![Three rows of physical storage before and after pw EggBac42. The salt, file name, text and empty space are all encrypted.](../images/locked.png)
+
+### Use it every day
+
+Type `ul EggBac42`. Ostrica tries the password on a small piece in RAM and checks for 42. If everything checks out, you’re home.
+
+```text
+# ul ********
+@lmo
+~$ ct a
+"""
+Eggs
+"""
+~$ ed a Toast
++a
+```
+
+`@lmo` means **Locked Memory Operations (LMO)** are active. Ostrica keeps a key in RAM for this session. Reading a file opens just the piece you need there. Saving a change encrypts that piece before it goes back to storage. Even the programs you [assemble and run](runs.md#assemble-and-run-while-locked) use the same path.
+
+Look at the same three rows twice. The top is what’s on the board. The bottom is what Ostrica can show you with the password. Look for the five green cells at the end of the first row. `54 6F` spells **To** and `61 73 74` spells **ast**. The grey `FF` in between marks the next page.
+
+![After ul EggBac42 and ed a Toast, ds shows the encrypted chip. The same addresses in ds EggBac42 show 04 02, file a and the five letters of Toast in RAM.](../images/working.png)
 
 > [!TIP]
-> Finished for today? Use `on` to drop the session key and restart. `of` drops it too and waits for `on`. A reset or loss of power also ends the session. Leaving the board at a live `~$` lets anyone using the terminal read the files.
+> Finished for today? Send `on` to restart and forget the key. Unplugging the board does the same for the key. Next time, use `ul` again. As long as that session is open, anyone at the terminal can read your files.
+
+### Leave it plain
+
+Want to remove the lock altogether? Send `jb EggBac42` and wait for `@dec`. You can do this at `#` or during a locked session. Either way, **Jailbreak** asks for the password again and checks the digits before it writes.
+
+```text
+# jb ********
+@dec
+~$ on
+@rdy
+~$ ct a
+"""
+Toast
+"""
+```
+
+Now the note is readable on the board. You won’t need the password tomorrow. If you only wanted to read the note today, `ul` was enough.
 
 ## Salt Memory Operations
 
-The first two bytes of a plaintext disk are small numbers. `42` means `04 02` in a dump. `01` is `00 01`. These are digit values, so you won’t find the character codes for “4” and “2” there.
+For this example, start fresh with `ed a Eggs` on a plain disk. Run `ds` and look in the top left corner. See `04 02`? There’s your **42**, one digit in each of the first two cells. Ostrica calls that pair the **salt**.
 
-| Command | What it assumes | What changes |
-| --- | --- | --- |
-| `ns [salt]` | You want a new disk | Erases old contents, makes home, resets the logical count and sets the salt. |
-| `sm [salt]` | The disk is physically plain | Replaces only the two digits. Omitting the salt restores 42. |
-| `ok <salt>` | The disk is physically plain | Checks the digits and opens a sound filesystem. No bytes change. |
+### Keep the files
 
-Write **two decimal digits, 01 through 99**. `ns` and `sm` both default to 42. `00` gets its own `@zer`. `7` needs to be `07`. `ok` always needs a number.
+Type `sm 37` on a plain disk. **Salt Memory** replaces those two cells. Everything else stays put.
 
-A successful `ns 37` or `sm 37` lets you work immediately. The next boot still checks for 42. You get `#` on a 37 disk and decide how to open it.
+```text
+~$ sm 37
+@set
+```
 
-![At boot a plain 42 can mount automatically. A plain 37 needs ok 37. A locked 37 needs ul or jb with the password and 37. Each route checks the disk.](../images/salt.png)
+![The first three rows of ds before and after sm 37. Only the first two cells change, from 04 02 to 03 07. The file stays in place.](../images/salt.png)
 
-`pw` takes its digits from the physical header before encrypting. For `ul`, `jb` or a readable `ds`, supply the salt after the password if it’s different from 42. Ostrica uses the expected digits in key derivation and checks both decrypted header bytes in RAM. A wrong password or salt usually gives the same `@key` and leaves the disk alone.
+Go on working. The difference shows up when you restart. Ostrica always looks for 42 first. This time it finds 37 and waits for you at `#`.
+
+```text
+~$ on
+# ok 37
+@rdy
+~$ ct a
+"""
+Eggs
+"""
+```
+
+`on` takes **no arguments**. Once you see `#`, type `ok 37` as a separate command. It checks the number on a plain disk. It changes nothing. To go back to the usual 42, run `sm` on its own.
 
 > [!NOTE]
-> `ok 37` is enough for a plain disk because anyone can see `03 07` with `df` or `ds`. A custom salt by itself gives you a different boot path and **no secrecy**.
+> Salt Memory Operations (SMO) give you a choice about how the board starts. A custom number alone leaves every file readable. Anyone can see the number with `df` or `ds`.
+
+### Start with an empty disk
+
+`ns 37` gives a **new** disk the same two digits. `ns` by itself starts fresh with 42. Either way you can work immediately.
+
+> [!IMPORTANT]
+> `ns` erases every file, including locked files. There’s no confirmation. If you want to keep the files and just change the number, use `sm` on a plain disk.
+
+Pick two digits from `01` through `99`. Seven is `07`. A single `7` gets `@slt` and `00` gets `@zer`.
+
+## Use both together
+
+Keep the plain disk we marked 37. Lock it with `pw EggBac42`. That’s the whole command. The number is already on the disk.
+
+Now try `ul EggBac42`, then `ul EggBac42 37`. Same password both times.
+
+```text
+~$ pw ********
+@lck
+# ul ********
+@key
+# ul ******** 37
+@lmo
+~$ ct a
+"""
+Eggs
+"""
+```
+
+Why did the first one fail? Leave the number out and Ostrica tries **42**. It needs **37** to open this disk. A wrong password and a wrong number both give `@key`. That failed check leaves the disk alone.
+
+From now on, use `ul EggBac42 37` to work and `jb EggBac42 37` to remove the lock. After `jb` the number is still 37, so the next restart needs `ok 37`.
 
 ## Three ways to use ds
 
-| Type this | What you get |
+Maybe you only want a look. **Dump Storage** sends all 64 rows to the terminal. It leaves the disk and your session alone.
+
+| Type this | What you see |
 | --- | --- |
-| `ds` | Physical bytes, including inside an active locked session. |
-| `ds EggBac42` | Decrypt to the terminal with default salt 42. |
-| `ds EggBac42 37` | Decrypt to the terminal with salt 37. |
+| `ds` | The bytes on the chip, even while you’re working under `ul`. |
+| `ds EggBac42` | A readable copy in the terminal if you locked the disk with that password and 42. |
+| `ds EggBac42 37` | The same check and readable view for a disk locked with 37. |
 
-Here’s the same disk twice. We started with `ns 37`, wrote `ed a Egg Bacon` and locked it with `pw EggBac42`. We’ve kept the first two rows of each dump. Look for `03 07` at the front and `45 67` for the first two letters of Egg.
-
-```text
-# ds
-........................
-0000: 10 83 80 97 | 0E AE B0 D1 | FB 82 AB 94 | 1C B5 0C 74
-0010: 13 1A 9D 4E | DC E2 F9 D7 | A8 D5 D3 1F | 43 89 AA CB
-```
-
-```text
-# ds ******** 37
-........................
-0000: 03 07 01 FF | FF FF FF FF | 7E 61 45 67 | FF 67 20 42
-0010: FF 61 63 6F | FF 6E FF FF | FF FF FF FF | FF FF FF FF
-```
-
-A full dump includes all 64 rows. No form of `ds` mounts the disk, changes the live key or writes anything. The readable forms check the two digits before printing. That lets you inspect even a disk with damaged file pages. Keep the resulting plaintext and your terminal log somewhere private.
+The password forms check the two digits before printing. You can inspect a disk this way even when a damaged file keeps the shell from opening it. Keep the output private. The [guide to reading a dump](disk.md) shows where the files begin.
 
 ## Give a locked disk a new salt
 
-Start with a disk you locked using `EggBac42` and salt 37. Send one line, wait for the receipt, then send the next one.
+Suppose you picked 37 and now want 89. Start with `jb`, even if `ul` already lets you read everything. Wait for each reply before typing the next line.
 
-| Step | Type | Wait for |
-| ---: | --- | --- |
-| 1 | `jb EggBac42 37` | `@dec`. The whole disk is plain again. |
-| 2 | `sm 89` | `@set`. The digits are now 8 and 9. |
-| 3 | `pw EggBac42` | `@lck`. The new digits are encrypted too. |
-| 4 | `ul EggBac42 89` | `@lmo`. You can use the disk. |
+| Type | Wait for | What just happened |
+| --- | --- | --- |
+| `jb EggBac42 37` | `@dec` | The whole disk is plain. |
+| `sm 89` | `@set` | The first two cells now hold 8 and 9. |
+| `pw EggBac42` | `@lck` | Everything is locked again. |
+| `ul EggBac42 89` | `@lmo` | You’re back at work. |
 
-Changing the password works the same way. Use `jb` with the old password and salt, then `pw` with the new password. Skip `sm` to keep the salt.
+Changing just the password? Use `jb` with the old password and salt, skip `sm` and run `pw` with the new password.
 
 > [!IMPORTANT]
-> `ul` gives you a plaintext **view**. The disk is still encrypted. Typing `sm` at that point overwrites part of the encrypted first block and can ruin the header and nearby file bytes. A second `pw` can leave you with no usable way back. If a step fails, stop and capture `ds` before trying anything that writes.
+> `sm` writes directly to the first two cells. On a locked disk, even during `ul`, that can ruin the first block and leave you unable to get back in. If any step fails, stop and save a raw `ds` before trying another write.
 
 ## Which state am I in?
 
-| Starting point | Operation | What happens |
-| --- | --- | --- |
-| Entire chip erased to `FF` | Boot | Creates a default disk automatically. |
-| Valid plaintext, salt 42 | Boot | Normal shell. |
-| Valid plaintext, custom salt | Boot, then matching `ok` | Recovery first, then the ordinary shell. |
-| Locked, no session | Boot, then matching `ul` | Recovery first, then a locked session. |
-| Locked, with or without a session | Matching `jb` | Physical plaintext, fresh normal session. |
-| Locked session | `on`, reset or power cycle | The key is gone. Boot checks 42 again. |
-| Either shell | `ds` with or without credentials | The current mode stays put. |
-| Either shell | Bad password syntax or mismatched key | No conversion. Existing access stays as it was. |
-| Either shell | Successful `ns` | Fresh plaintext disk and session. The old files are gone. |
-| Damaged filesystem | Header matches but mount fails | `@vol` and recovery. A completed `jb` can already have made the bytes plain. |
-
-Successful conversions reset the running programs and current folder. A plain `sm` on an already mounted disk keeps your place. `ok` checks the raw header and refuses an active locked view. On a valid plain disk in recovery, `sm` attempts to open the result after the overwrite. A failed mount doesn’t undo those two writes.
-
-See [a full session](sessions.md#change-the-salt-and-lock-it-again) for the actual prompts, or [the error list](errors.md#passwords-and-salts) for the short codes.
+| Where you are | What to do |
+| --- | --- |
+| You saw `@off` | Send `on` by itself. That’s the only command accepted while off. |
+| You see `#` on a plain disk marked 37 | Check it with `ok 37`. |
+| You see `#` after locking a default disk | Type `ul EggBac42` with your own password. |
+| You see `#` after locking a disk marked 37 | Type `ul EggBac42 37` with your own password. |
+| You just saw `@lmo` | Read and edit normally. Use `on` to end the session or `jb` with the credentials to remove the lock. |
+| You see `@vol` or you’re unsure | Keep a raw dump. Follow the [safe mode guide](recovery.md) before you change anything. |
 
 ## What the lock protects
 
-Think about a board you unplug and leave on a workbench. Someone who reads the chip now gets encrypted blocks. Someone who can reflash the board, inspect live RAM, listen to serial or use a session you left open has other options. Anyone with the terminal can run `ns` and reuse the board. It won’t recover the old files for them.
+A locked disk keeps the contents of an unplugged board out of a casual dump. An eight-character password can still be guessed. The two digits give you only 99 choices. Keep an independent copy of anything you care about.
 
-- **The password is short.** Someone with a dump can try guesses offline. The two digits give only 99 choices. Use a fresh random password and keep a separate record of your salt.
-- **The check is small.** Matching two digits alone can accept a wrong key by chance, about once in 65,536 random trials for a particular expected pair. `ul` and `jb` also check the four reserved bytes before proceeding. A mount checks the page structure. These checks cannot prove authenticity.
-- **Changes can be visible.** Identical data at the same position under the same key encrypts the same way. Comparing dumps can reveal which blocks changed. There’s no protection against tampering or restoring an older image.
-- **Serial carries plaintext.** The board masks the password in its own echo. Turn off local echo too. The computer and serial link still see your input.
-- **Writes take time.** Power loss can interrupt a conversion or a block write. There’s no second copy or journal on the chip. `wc` counts logical changes, so [physical wear](disk.md#the-write-counter) can be higher.
+Someone holding the board can erase it with `ns`, replace its software or change stored bytes. The lock can’t prevent that or prove nobody changed a file. The terminal and the serial connection also see the password you type, even though Ostrica prints stars. Turn off local echo and keep terminal logs private.
 
-This is for modest confidentiality on a tiny board. Keep high-value secrets somewhere else.
+Locked saves can write more cells than plain saves. A power cut during a rewrite can damage files. Wait for each reply before unplugging the board.
 
-## Under the hood
-
-The disk holds 64 independent 16-byte data units. [XTS-AES](https://csrc.nist.gov/pubs/sp/800/38/e/final) uses two AES-128 keys. The first handles data and the second turns the little-endian unit number into a different tweak for every position. Each unit is exactly one block. Knowing the usual first two digits gives no direct way to read off the key.
-
-For an interoperable implementation, use [PBKDF2](https://www.rfc-editor.org/rfc/rfc8018#section-5.2) with [AES-CMAC-PRF-128](https://www.rfc-editor.org/rfc/rfc4615), 1,024 iterations and 32 output bytes. The password is the eight ASCII bytes, case intact. The derivation salt is the ten ASCII bytes `Ostrica2.0` followed by the two numeric digit bytes. Split the result in order into the data key and the tweak key. These are fixed disk-format parameters. Changing one requires converting existing volumes first.
-
-[AES](https://csrc.nist.gov/pubs/fips/197/final) and [CMAC](https://www.rfc-editor.org/rfc/rfc4493) are implemented in the sketch. The two round-key schedules are computed as needed. [Follow the source](inside.md) from `memory.cpp` down to `driver.cpp`.
+[See a complete session](sessions.md#change-the-salt-and-lock-it-again) · [Look up a reply](errors.md#passwords-and-salts) · [Read about writes](disk.md#the-write-counter) · [Technical references](references.md#disk-format)

@@ -1,6 +1,8 @@
 # When a program complains
 
-[Ostrica 2.0](../README.md)  /  [Commands](commands.md)  /  [Examples](examples.md)  /  [Messages](errors.md#messages)
+[Ostrica](../README.md) · [Commands](commands.md) · [Examples](examples.md) · [Messages](errors.md#messages)
+
+You’ve just asked for `ct b` and got `@fnf`. Try `ls`. If the list says `a`, the file you wanted is one letter away.
 
 > [!TIP]
 > Start with the symbol. `@` is a message from Ostrica. `=>` gives you a program’s result. A row of exclamation marks means [the kernel halted](recovery.md#kernel-panics).
@@ -228,7 +230,7 @@ The three letters after `@` are Ostrica talking to you. A number after `=>` is [
 | `@ext` | Extra argument | `vr` takes none. |
 | `@arg` | Bad argument, PID, quote or input value | Check the current prompt. A waiting program accepts one byte. |
 | `@saf` | That command needs a working disk. | Use `hl` at the recovery prompt. |
-| `@buf` | A line, file, work area or binary exceeded its limit. | Check [the limits](inside.md#limits-at-a-glance). |
+| `@buf` | A line, file, work area or binary exceeded its limit. | Check [the limits](references.md#limits-at-a-glance). |
 | `@chr` | Unsupported input or source byte, or a reserved payload byte | At a process prompt use `\xHH` for arbitrary bytes. |
 | `@txt` | The interactive editor found nontext bytes. | Inspect them with `ct`. |
 

@@ -1,8 +1,8 @@
 # All 34 instructions
 
-[Ostrica 2.0](../README.md)  /  [Commands](commands.md)  /  [Examples](examples.md)  /  [Messages](errors.md#messages)
+[Ostrica](../README.md) · [Commands](commands.md) · [Examples](examples.md) · [Messages](errors.md#messages)
 
-`CC F 3` puts three into F. `DD F` takes one away. You’ve already got most of a loop.
+`CC F 3` puts three into F. `DD F` takes one away. Add `IF F -1` and you’ve got a loop. [Watch the jump](#where-a-jump-lands) if you’re curious about that minus sign.
 
 > [!NOTE]
 > At the shell `pw` locks storage. Inside a program `PW` controls a PWM pin. Case matters in both places.
@@ -13,7 +13,7 @@
 
 Imagine seven small boxes you can write in and one that always hands you a zero. The order here is also the numbering used inside an executable.
 
-![F S T Q C X H are writable. O always reads as zero. Each register starts at zero.](../images/registers.png)
+![F, S, T, Q, C, X and H can be written. O is always zero. The first four countdown instructions copy 3 from F to S, add 48 and print S as the character 3.](../images/registers.png)
 
 Every writable register holds 16 bits. Any instruction that writes a register also remembers its **last result**, starting at zero. That’s the value `EQ` and friends check. Output, jumps and pin writes leave it alone.
 
@@ -71,7 +71,7 @@ IF F -1
 GG
 ```
 
-![Position 0 sets F to three. Position 1 decrements it. Position 2 jumps to 1 until F reaches zero. Position 3 exits.](../images/jump.png)
+![Four instructions on the left and the exact eight-instruction execution trace on the right. IF F -1 at position 2 returns to position 1 twice, then falls through to GG.](../images/jump.png)
 
 At position 2, `-1` brings us to 1. Change the third line to `IF F [1]` and you get the same result. This program finishes with code 0 after eight ticks and prints no bytes.
 
@@ -129,7 +129,7 @@ All four use the [same terminal](runs.md#one-byte-at-a-time). `II` and `RX` upda
 | 32 | `AI r v` | Read analog channel or pin v into r. |
 | 33 | `PW r v` | Use the pin number in r and set its PWM duty to v. |
 
-`DI` and `AI` write a register. `PW` reads both operands. Check the [pin table](../README.md#what-fits-on-the-board) if you get `-8`. Digital pins 0 and 1 belong to serial. Analog channel 0 is A0. A valid PWM pin with an out-of-range duty gives `-11`.
+`DI` and `AI` write a register. `PW` reads both operands. Check the [pin table](pins.md) if you get `-8`. Digital pins 0 and 1 belong to serial. Analog channel 0 is A0. A valid PWM pin with an out-of-range duty gives `-11`.
 
 ## Reading the binary
 
@@ -156,7 +156,7 @@ For `OO 'n'`, start with 26 and add 100. That gives 126, or `7E` in hex. The let
 | `II F` | 25 0 0 | `19 00 00` |
 | `OO 'n'` | 126 237 0 | `7E ED 00` |
 
-![The program OO n, II F, ZQ F [0], OO y, GG consists of five groups of three bytes.](../images/triples.png)
+![Five source lines with each opcode and its two operands. OO n becomes 7E ED 00 and ZQ F [0] becomes CC 00 00.](../images/triples.png)
 
 There’s no executable header, source map or terminator. The file length gives you the instruction count. `FF` is reserved on disk. A process can still read byte 255, store it in a register and print it.
 

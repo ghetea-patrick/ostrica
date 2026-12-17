@@ -1,15 +1,17 @@
 # How Ostrica shares the Uno
 
-[Ostrica 2.0](../README.md)  /  [Commands](commands.md)  /  [Examples](examples.md)  /  [Messages](errors.md#messages)
+[Ostrica](../README.md) · [Commands](commands.md) · [Examples](examples.md) · [Messages](errors.md#messages)
+
+Start the same loop twice. Press Enter once. Which copy gets the extra turn?
 
 > [!TIP]
-> Try [the two-loop session](runs.md#two-copies-of-one-loop) with this page open. Check the first `ps` line against the green cells.
+> Follow along with [the two-loop session](runs.md#two-copies-of-one-loop). Each bright square below shows the process that just ran. The numbers are its total ticks.
 
 [Processes](#processes) · [Whose turn is it?](#whose-turn-is-it) · [How signals arrive](#how-signals-arrive) · [Why can’t I change this file?](#why-cant-i-change-this-file)
 
 ## Processes
 
-There are eight slots. A process gets its own registers, last result, position, tick count, PID, pending signal and exit code. The program itself stays in EEPROM. Two processes running the same file can be at completely different points in it.
+There are eight slots. A process gets its own registers, last result, position, tick count, PID, pending signal and exit code. The program itself stays in storage. Two processes running the same file can be at completely different points in it.
 
 PIDs go from 1 to 65535, then wrap around, skipping numbers still in the table. A new launch takes the first unused or dead slot it finds. If you want the details of a finished process, ask `pi` before starting another one.
 
@@ -17,9 +19,11 @@ PIDs go from 1 to 65535, then wrap around, skipping numbers still in the table. 
 
 An ordinary turn, also called a quantum, is up to **16 completed instructions**. Additions are quick. Waiting for you to type a byte could take all afternoon. They each count as one when they finish.
 
-![Two go launches run 16 instructions each. Enter gives the first process another turn. Stop lets the second run. Continue lets the first resume.](../images/scheduler.png)
+![The two processes take turns in slices of 16 instructions. Process 1 stops at 32 ticks. Process 2 runs instead, then process 1 resumes.](../images/scheduler.png)
 
-For each scheduling pass, Ostrica delivers pending signals, then looks for a runnable slot after the last one used. The search wraps around. A successful `go` or `zn` gives the new process its turn immediately and uses up that pass.
+The first copy wins. Each launch got a turn straight away. When you pressed Enter, Ostrica looked for the next process after number two, wrapped around and found number one.
+
+That’s round-robin scheduling. Ostrica handles pending signals first and skips any process that can’t run. A successful `go` or `zn` gives the new process its turn immediately and uses up that pass.
 
 | What just happened | Will another ordinary turn run? |
 | --- | --- |
@@ -52,7 +56,9 @@ If a program is waiting for input, `^c` at its prompt ends that process with `-9
 > [!NOTE]
 > `ps` and `pi` print a snapshot before the next turn. `R` means runnable, `T` stopped and `D` dead. The position is the next instruction. A PID on its own means a successful launch.
 
-![The line #1 5/5 8 0 means PID 1, position 5 of 5, eight completed instructions and exit code zero.](../images/process.png)
+In [the question program](runs.md#a-program-with-a-question), one blank reply sends us round the loop again. That’s how five instructions can use eight ticks.
+
+![The reply #1 5/5 8 0 means PID 1, position 5 of 5, eight completed instructions and exit code 0. An empty reply made the program repeat positions 0 to 2.](../images/process.png)
 
 ## Why can’t I change this file?
 

@@ -1,18 +1,28 @@
 # Inside the sketch
 
-[Ostrica 2.0](../README.md)  /  [Commands](commands.md)  /  [Examples](examples.md)  /  [Messages](errors.md#messages)
+[Ostrica](../README.md) · [Commands](commands.md) · [Examples](examples.md) · [Messages](errors.md#messages)
 
-One command, one file. If you’re wondering what `ul` does, [start with ul.cpp](../ostrica/src/commands/ul.cpp). It’s a short read.
+Want to know what happens when you type `ul`? Open [ul.cpp](../ostrica/src/commands/ul.cpp). Here’s the whole handler.
 
-[Where to make a change](#where-to-make-a-change) · [Add a command](#add-a-command) · [Add a driver](#add-a-driver) · [How the pictures appear on GitHub](#how-the-pictures-appear-on-github) · [Working in a small space](#working-in-a-small-space) · [Limits at a glance](#limits-at-a-glance)
+```cpp
+Status ul(const Args& args) {
+    return memory::access(memory::Action::Use, args.first, args.second);
+}
+```
 
-The repository starts with [README.md](../README.md) and [ostrica/](../ostrica/). The folder name and the sketch name are both lowercase. Everything below `src` travels with the sketch.
+The [command folder](../ostrica/src/commands/) works like that all the way down. Pick the two letters you’d type and add `.cpp`.
 
-![The sketch calls the shell. Franca dispatches a named handler. The handler works with storage, the kernel or memory. Only the driver touches EEPROM.](../images/modules.png)
+![The shell reads input. Franca picks the handler. File commands use paths and storage, locked use goes through memory and the driver, program execution uses the kernel and VM.](../images/modules.png)
 
-Looking for a command? The name on the terminal is the filename. Open [cd.cpp](../ostrica/src/commands/cd.cpp) to follow a folder change or [pg.cpp](../ostrica/src/commands/pg.cpp) to follow a program from text to bytes.
+## Follow a command
 
-[`hl`](../ostrica/src/commands/hl.cpp) · [`vr`](../ostrica/src/commands/vr.cpp) · [`ut`](../ostrica/src/commands/ut.cpp) · [`wc`](../ostrica/src/commands/wc.cpp) · [`wd`](../ostrica/src/commands/wd.cpp) · [`cd`](../ostrica/src/commands/cd.cpp) · [`ls`](../ostrica/src/commands/ls.cpp) · [`mk`](../ostrica/src/commands/mk.cpp) · [`tc`](../ostrica/src/commands/tc.cpp) · [`ed`](../ostrica/src/commands/ed.cpp) · [`ct`](../ostrica/src/commands/ct.cpp) · [`le`](../ostrica/src/commands/le.cpp) · [`mv`](../ostrica/src/commands/mv.cpp) · [`cp`](../ostrica/src/commands/cp.cpp) · [`rm`](../ostrica/src/commands/rm.cpp) · [`ec`](../ostrica/src/commands/ec.cpp) · [`df`](../ostrica/src/commands/df.cpp) · [`ds`](../ostrica/src/commands/ds.cpp) · [`ns`](../ostrica/src/commands/ns.cpp) · [`pg`](../ostrica/src/commands/pg.cpp) · [`go`](../ostrica/src/commands/go.cpp) · [`zn`](../ostrica/src/commands/zn.cpp) · [`ps`](../ostrica/src/commands/ps.cpp) · [`pi`](../ostrica/src/commands/pi.cpp) · [`ex`](../ostrica/src/commands/ex.cpp) · [`kl`](../ostrica/src/commands/kl.cpp) · [`sg`](../ostrica/src/commands/sg.cpp) · [`on`](../ostrica/src/commands/on.cpp) · [`of`](../ostrica/src/commands/of.cpp) · [`pw`](../ostrica/src/commands/pw.cpp) · [`ul`](../ostrica/src/commands/ul.cpp) · [`jb`](../ostrica/src/commands/jb.cpp) · [`ok`](../ostrica/src/commands/ok.cpp) · [`sm`](../ostrica/src/commands/sm.cpp)
+[The shell](../ostrica/src/shell.cpp) takes a line. [Franca](../ostrica/src/franca.cpp) looks up the command, checks the arguments and calls the handler. Every handler takes the same `Args` and returns a `Status`. [The message list](../ostrica/src/errors.cpp) gives each reply its three letters.
+
+Try tracing `ed a Eggs`. [ed.cpp](../ostrica/src/commands/ed.cpp) gets a filename and the rest of the line. [Paths](../ostrica/src/paths.cpp) works out which folder owns `a`. [Storage](../ostrica/src/storage.cpp) finds room for the note. [Pages](../ostrica/src/pages.cpp) lays out the bytes and [the driver](../ostrica/src/driver.cpp) writes them.
+
+That last step is where a locked save differs. The editor never needs the password.
+
+[Memory](../ostrica/src/memory.cpp) keeps the lock and salt commands together. [Salt](../ostrica/src/salt.h) gives both paths the same two-digit check. Formatting builds a fresh header in the filesystem, then the driver writes the first digit last. The usual file writes stay disabled until a disk has passed its checks.
 
 ## Where to make a change
 
@@ -25,35 +35,48 @@ Looking for a command? The name on the terminal is the filename. Open [cd.cpp](.
 | Terminal input, formatting and file previews | [io.cpp](../ostrica/src/io.cpp), [view.cpp](../ostrica/src/view.cpp) |
 | The current directory, its parent and all path spellings | [paths.cpp](../ostrica/src/paths.cpp) |
 | File operations, empty folders and disk checks | [storage.cpp](../ostrica/src/storage.cpp), [pages.cpp](../ostrica/src/pages.cpp) |
-| EEPROM writes, time and the pins | [driver.cpp](../ostrica/src/driver.cpp), [clock.cpp](../ostrica/src/clock.cpp) |
+| Locked reads, writes and physical storage | [driver.cpp](../ostrica/src/driver.cpp) |
+| The Uno pins, board clock and session clock | [board.cpp](../ostrica/src/board.cpp), [clock.cpp](../ostrica/src/clock.cpp) |
 | Editing, undo and the shared work area | [editor.cpp](../ostrica/src/editor.cpp), [workspace.cpp](../ostrica/src/workspace.cpp) |
 | Source parsing, instruction forms and decoding | [assembler.cpp](../ostrica/src/assembler.cpp), [isa.cpp](../ostrica/src/isa.cpp) |
 | Launching, scheduling, signals and process I/O | [jobs.cpp](../ostrica/src/jobs.cpp), [kernel.cpp](../ostrica/src/kernel.cpp), [console.cpp](../ostrica/src/console.cpp) |
 | Executing a single instruction | [vm.cpp](../ostrica/src/vm.cpp) |
 | Limits, byte checks and number parsing | [config.h](../ostrica/src/config.h), [utility.cpp](../ostrica/src/utility.cpp) |
-| Lock and salt workflows | [memory.cpp](../ostrica/src/memory.cpp), [scramble.cpp](../ostrica/src/scramble.cpp), [aes.cpp](../ostrica/src/aes.cpp) |
+| LMO and SMO commands, salt checks and disk access | [memory.cpp](../ostrica/src/memory.cpp), [salt.h](../ostrica/src/salt.h) |
+| Key derivation and block encryption | [scramble.cpp](../ostrica/src/scramble.cpp), [aes.cpp](../ostrica/src/aes.cpp) |
 
 ## Add a command
 
-Each handler takes `const franca::Args&` and returns a `Status`. Commands share two argument slots. Missing optional arguments are null. The command line belongs to the shell and is cleared after dispatch. Don’t save a pointer to it.
+Start with [wd.cpp](../ostrica/src/commands/wd.cpp) for a command without arguments or [ct.cpp](../ostrica/src/commands/ct.cpp) for one that opens a file.
 
-1. Copy the shape of [wd.cpp](../ostrica/src/commands/wd.cpp) into its own file under `src/commands/`. Declare the handler in `commands.h`.
-2. In `franca.cpp` add an `Id`, one row to `kCommands` and a direct case in `invoke`. The row supplies the two letters, minimum and maximum argument counts, policy and ID. Keep the existing order if you want to keep the help numbers.
-3. Choose `Normal` by default. `Recovery` also enables the handler at `#`. `Secret` enables it there and masks the first argument. `Text` keeps the final argument together, including spaces. `Launch` tells the scheduler when a successful command already gave a process a turn.
-4. Return a status or use `franca::receipt` for a successful file operation. New three-letter codes belong in `errors.h` and `errors.cpp`. Check `hl`, missing and extra arguments and both prompts.
+1. Give the handler its own file under `src/commands/` and declare it in [commands.h](../ostrica/src/commands.h).
+2. In [franca.cpp](../ostrica/src/franca.cpp), add an `Id`, a row in `kCommands` and a case in `invoke`. The row supplies the name, minimum and maximum argument counts, policy and ID. The order is also the order in `hl`.
+3. Pick the policy below. The handler gets up to two arguments. Missing optional ones are null. The shell clears its input buffer after dispatch, so finish using those pointers before you return.
+4. Return a status. Use `franca::receipt` for file replies such as `+a`. New messages go in [errors.h](../ostrica/src/errors.h) and [errors.cpp](../ostrica/src/errors.cpp).
 
-The storage layer works with a parent and a name. `paths::resolve` turns a shell spelling into that pair and checks the parent. `paths::open` also finds the file and its page range. The editor, assembler and copy operation take turns using one 758-byte work area. Instruction fetches read the executable straight from EEPROM. Constant labels and command and instruction tables live in flash. There’s no heap allocation for a file or a process.
+| Policy | When to use it |
+| --- | --- |
+| `Normal` | Ordinary commands that need the full shell. |
+| `Recovery` | The command also works at `#`. |
+| `Secret` | Both shells, with the first argument masked in the board’s echo. |
+| `Text` | Keep the rest of the line together, including spaces. |
+| `Launch` | A successful launch already gave a process its turn. |
+
+> [!TIP]
+> Check `hl`, try too many and too few arguments, then test in both shells. If your command touches a file, run it once on a plain disk and once under `ul`. Read it back after a restart.
 
 ## Add a driver
 
-The supported target is the **Arduino Uno R3 with the ATmega328P**. An add-on might read a sensor or drive something on a spare pin. Keep those board calls in a small namespaced module. Check pin numbers before narrowing them to bytes. Leave D0 and D1 free. Put user-facing names and errors in the command layer.
+Ostrica targets the **Arduino Uno R3 with the ATmega328P**. For a sensor or another add-on, follow [board.cpp](../ostrica/src/board.cpp). Keep hardware calls in a small namespace, check the pin number before narrowing it to a byte and leave D0 and D1 free.
+
+For a new instruction, add the opcode and operand form in [isa.cpp](../ostrica/src/isa.cpp) and its behavior in [vm.cpp](../ostrica/src/vm.cpp). Give it an unused number. Try a valid instruction and a malformed one before connecting hardware.
 
 > [!IMPORTANT]
-> A driver that stores data should go through the file helpers. Ordinary `driver::readByte`, `writeByte` and `writeBytes` honor the active session. A grouped write must stay inside one 16-byte block. Physical access belongs to formatting, the raw header, inspection and conversion. Going straight to EEPROM from a command would bypass the lock.
+> Open files through `paths::open` and use the storage helpers. The driver’s `readByte`, `writeByte` and `writeBytes` honor a locked session. A grouped write fits inside one 16-byte block. Direct chip access bypasses the lock.
 
-For an instruction, add the opcode and operand form in `isa` and its behavior in `vm`. Preserve old numeric opcodes so older programs keep working. Check both the assembler and a hand-built invalid instruction before putting the board back on a circuit.
+## Use your own sketch
 
-Already have your own sketch? Keep `ostrica.h`, `ostrica.cpp` and `src/` beside it. Include the header and call the same two entry points as the supplied sketch.
+Keep `ostrica.h`, `ostrica.cpp` and `src/` beside your sketch. The supplied sketch has two calls.
 
 ```cpp
 #include "ostrica.h"
@@ -67,54 +90,6 @@ void loop() {
 }
 ```
 
-`run()` waits for a shell line and can spend time inside the editor or a program. Plan around that if other code in your loop needs to run regularly.
+`run()` waits for a shell line and can spend time inside the editor or a program. Keep that in mind if your own loop has other jobs.
 
-## How the pictures appear on GitHub
-
-Commit `README.md`, `docs/` and `images/` together. From the root README, the Markdown is `![Uno pin map](images/pins.png)`. A guide inside `docs/` goes up one level with `![Uno pin map](../images/pins.png)`. GitHub resolves each path from the document that uses it. The words inside the brackets are the alternative text.
-
-All diagrams are **1,600 × 840 PNGs**. Keep the filenames and capitalization intact. You can replace one picture at the same path without editing the guide. There’s no separate image host to set up. [GitHub’s image guide](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#images) covers the syntax.
-
-## Working in a small space
-
-We use [Gerard Holzmann’s Power of Ten](https://www.synaptics.org/documents/nasa/10rules.pdf) as review guidance for the parts of Ostrica we control. Here’s what to keep an eye on when changing them.
-
-| Rule | In this sketch |
-| ---: | --- |
-| 1 | Keep control flow direct. Functions return to their callers. File walks are iterative. |
-| 2 | Bound scans by the disk, input buffer, slot table or counter. The terminal, program input and editor deliberately wait for user events. |
-| 3 | Use fixed storage. The sketch allocates no heap objects. |
-| 4 | Keep functions within a page. Fetch, operand handling, execution and pin operations have separate jobs. |
-| 5 | Check geometry at compile time and reject invalid states at runtime. There’s no enforced average of two assertions per function. |
-| 6 | Keep temporary data local. Hide persistent module details in internal namespaces. |
-| 7 | Validate arguments and handle failures. Terminal output is best effort. Unused transmission counts are explicitly discarded. |
-| 8 | Prefer typed constants. Use AVR macros for flash storage, the target guard and board facilities. |
-| 9 | Use direct dispatch and single-level pointers. The registry stores command IDs. |
-| 10 | Use strict compiler warnings, analysis and boundary tests. Check a real Uno build’s flash, globals and stack headroom before uploading changes. |
-
-These are engineering checks for a hobby OS. The interactive waits, assertion density and the Arduino runtime are reasons to avoid claiming full NASA compliance.
-
-## Limits at a glance
-
-| Resource | Limit |
-| --- | --- |
-| Disk | 256 four-byte pages, 253 for files |
-| Names | 26 files per folder, 26 lettered folders plus home |
-| Empty-folder stack | 5 slots, including home on a fresh disk |
-| File or shared work area | 758 bytes |
-| Binary | 756 bytes, 252 instructions |
-| Shell, editor and assembly line | 95 bytes plus the terminator in RAM |
-| Assembly word | 15 bytes |
-| Process input | 4 typed bytes to describe one byte |
-| Text preview | 3 lines or 64 bytes |
-| Binary preview | 3 rows, 48 bytes |
-| Process slots | 8 |
-| Ordinary turn | Up to 16 completed instructions |
-| Zen | No per-turn instruction limit |
-| Registers | 7 writable 16-bit words and one constant zero |
-| Ordinary immediate | −127 through 127 |
-| Absolute numeric jump | 0 through 254 in the source, checked against the program when taken |
-| PID | 1 through 65535 |
-| Locked session | 32 key bytes, 16 cached bytes, block number and active flag |
-| Password | 8 ASCII letters and digits, including both kinds |
-| Salt | Two decimal digits, 01 through 99 |
+[How storage works](disk.md) · [What the scheduler does](kernel.md) · [Limits and review notes](references.md#limits-at-a-glance) · [How GitHub displays the pictures](references.md#how-the-pictures-appear-on-github)

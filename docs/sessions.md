@@ -1,19 +1,19 @@
 # Whole shell sessions
 
-[Ostrica 2.0](../README.md)  /  [Commands](commands.md)  /  [Examples](examples.md)  /  [Messages](errors.md#messages)
+[Ostrica](../README.md) · [Commands](commands.md) · [Examples](examples.md) · [Messages](errors.md#messages)
 
 Here’s what it looks like to sit down with Ostrica. Each example starts independently. Type only what follows the prompt. When the board prints `********`, the password we entered was `EggBac42`.
 
 > [!IMPORTANT]
 > Use spare files. The last session starts by formatting a spare disk. You can read along without running `ns`.
 
-[Read the terminal](#read-the-terminal) · [Leave a note for later](#leave-a-note-for-later) · [Take the board home locked](#take-the-board-home-locked) · [Change the salt and lock it again](#change-the-salt-and-lock-it-again)
+[Read the terminal](#read-the-terminal) · [Leave a note for later](#leave-a-note-for-later) · [Soft off](#put-it-down-for-a-minute) · [Take the board home locked](#take-the-board-home-locked) · [Change the salt and lock it again](#change-the-salt-and-lock-it-again)
 
 ## Read the terminal
 
 The quickest way to tell who’s listening is to look at the left edge.
 
-![The shell takes commands at ~$, the editor takes lines at #00 |, a process takes one byte at #1 <- and recovery takes commands at #.](../images/prompts.png)
+![Four real prompts and replies. The shell opens an editor, the editor takes a line, a running program asks for a byte and the safe shell lists its commands.](../images/prompts.png)
 
 `D$` means you’re in folder `D`. `/$` puts you at the folder list. `~$` is home. When you type `cd D` and all you get back is `D$`, that’s the answer.
 
@@ -91,6 +91,25 @@ Egg Bacon
 
 The last file left D when we ran `rm D/c`. The copy at home still has its own pages. [Here’s how folder names work](files.md).
 
+## Put it down for a minute
+
+Start with a disk locked with `pw EggBac42`. Open it with `ul EggBac42`, then type `of`. The board keeps its power and forgets the key.
+
+```text
+# ul ********
+@lmo
+~$ of
+@off
+# ls
+@onr
+# on
+# ul ********
+@lmo
+~$
+```
+
+The first `#` after `@off` is still waiting for `on`. Once you’ve sent `on`, the next `#` belongs to safe mode. Now you can type `ul EggBac42` again.
+
 ## Take the board home locked
 
 Start with a working plaintext disk and the usual 42. A password in these sessions is always eight characters, even though you’ll only see stars.
@@ -162,6 +181,6 @@ Toast
 The first `ul` tried the default 42. The next one got 37, so it could open the note. For our last `#`, the way back in is `ul EggBac42 89`.
 
 > [!TIP]
-> Want to check the disk without opening a session? `ds EggBac42 89` prints the whole readable dump and leaves you at `#`. [Compare the first two rows](memory.md#three-ways-to-use-ds).
+> Want to check the disk without opening a session? `ds EggBac42 89` prints the whole readable dump and leaves you at `#`. [Compare raw and readable views](memory.md#three-ways-to-use-ds).
 
 [Now try a session with a program](runs.md)

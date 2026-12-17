@@ -1,17 +1,19 @@
-# At the recovery prompt
+# Safe mode and kernel panics
 
-[Ostrica 2.0](../README.md)  /  [Commands](commands.md)  /  [Examples](examples.md)  /  [Messages](errors.md#messages)
+[Ostrica](../README.md) · [Commands](commands.md) · [Examples](examples.md) · [Messages](errors.md#messages)
+
+Seeing a lone `#` where you expected `~$`? If you locked the board yesterday, that’s exactly where you want to be. [Use `ul` to get back to work](memory.md#locked-memory-operations).
 
 > [!IMPORTANT]
-> Seeing `#` doesn’t imply that your files are gone. Start with `df` and keep all 64 rows from `ds` somewhere safe. Avoid `ns` unless you want an empty disk.
+> If you’re unsure what’s on the board, start with `df` and save all 64 rows from `ds`. Only use `ns` if you want an empty disk.
 
 [Recovery](#recovery) · [Kernel panics](#kernel-panics)
 
 ## Recovery
 
-A disk full of `FF` is easy to recognize. Ostrica initializes it automatically. If there’s anything else on the chip, Ostrica looks for the plaintext signature `04 02`, checks the counter, checks the five packed folder slots and walks the data pages. The last page has to be empty. An 88-byte checklist tracks the 702 possible folder and file pairs during the scan. File names must be unique within each folder. Padding has to make sense. A folder on the empty stack can’t also have files.
+Ostrica sets up a completely blank disk, one filled with `FF`, on its own. Otherwise it looks for `04 02` and checks the files. A different number, a lock or a damaged file can all bring you here.
 
-If a structural check fails, you get a shorter menu and the disk stays available for inspection. This example starts with an EEPROM full of zeroes.
+Try `hl` for the shorter list of commands, then `df` to see the first two cells. Here’s a disk full of zeroes.
 
 ```text
 𝒽ℯ𝓁𝓁ℴ
@@ -45,14 +47,16 @@ sig   | 00 00
 
 | What you know about the disk | What to try |
 | --- | --- |
-| An older plaintext disk starts with `04 03` | `ok 43`, check your files, then `sm` to use 42 from now on. |
 | You set a custom salt on plaintext | `ok 37` if the header is `03 07`. |
 | You used `pw` | `ul` with your password and salt to keep it locked. `jb` to make the chip readable. |
 | You only want to inspect it | `ds` for a raw dump. Add credentials for a readable dump. |
 | You have a damaged disk | Save the dump externally. Check your records and credentials before trying any changes. |
 | You’re ready to start over | `ns` makes an empty plaintext disk with salt 42. A custom `ns 37` works too. |
 
-`on` tries a normal boot again. `of` leaves the shell waiting for `on`. A format invalidates the first header byte, clears the disk, sets up home and writes the signature back last.
+> [!TIP]
+> `on` takes no arguments. If you just typed `of`, the only way back from the terminal is `on`. Wait for the next prompt before sending `ok`, `ul` or `jb`.
+
+Why might a plain disk with `04 02` still land here? Ostrica checks the write count, the five empty-folder slots, every file page and the reserved last page. It looks for duplicate names, broken padding and folders listed as empty that have files in them. A failed check leaves you in safe mode.
 
 The dump is a record you can inspect or keep. There’s no shell command to import it or automatically reconstruct a damaged file.
 
