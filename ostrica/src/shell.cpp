@@ -8,6 +8,7 @@
 #include "safe.h"
 #include "storage.h"
 #include "utility.h"
+#include "workspace.h"
 
 namespace ostrica {
 namespace shell {
@@ -53,9 +54,13 @@ void submit(char* line) {
 
 }
 
-Status format() {
+Status format(const char* text) {
+    scramble::Salt salt;
+    Status status = scramble::parseSalt(text, salt);
+    if (status != Status::Ok) return status;
     kernel::init();
-    if (!storage::format()) {
+    aes::erase(workspace, sizeof(workspace));
+    if (!storage::format(salt)) {
         safe::enter();
         return Status::IoError;
     }
@@ -65,19 +70,22 @@ Status format() {
 }
 
 Status restart() {
-    driver::checkpoint();
+    if (!driver::checkpoint()) return Status::IoError;
+    if (driver::locked()) safe::enter();
     power = Power::Restart;
     return Status::Ok;
 }
 
 Status suspend() {
-    driver::checkpoint();
+    if (!driver::checkpoint()) return Status::IoError;
+    if (driver::locked()) safe::enter();
     power = Power::Off;
     return Status::Off;
 }
 
 void boot(bool restarted) {
     system::clockInit();
+    aes::erase(workspace, sizeof(workspace));
     kernel::init();
     paths::reset();
     power = Power::Running;
@@ -99,6 +107,7 @@ void run() {
     system::updateClock();
     if (status == Status::Ok) submit(line);
     else errors::emit(status);
+    aes::erase(line, sizeof(line));
     system::updateClock();
 }
 

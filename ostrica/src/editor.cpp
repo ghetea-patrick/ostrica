@@ -81,7 +81,7 @@ bool redoLine(EditorState& state, u16* start) {
 Status appendLine(EditorState& state, const char* text, u16 length) {
     if (!text && length) return Status::InvalidByte;
     bool needsBreak = state.length && workspace[state.length - 1] != '\n';
-    u32 required = static_cast<u32>(state.length) + length + (needsBreak ? 2UL : 1UL);
+    u32 required = static_cast<u32>(state.length) + length + (needsBreak ? 2U : 1U);
     if (required > kMaxFileBytes) return Status::BufferFull;
     for (u16 index = 0; index < length; ++index) {
         u8 value = static_cast<u8>(text[index]);
@@ -104,17 +104,7 @@ EditorControl parseEditorControl(const char* line, u16 length) {
     return control(line[1]);
 }
 
-}
-
-EditorControl control(char key) {
-    for (u8 index = 0; index < static_cast<u8>(EditorControl::Count); ++index) {
-        if (key == static_cast<char>(pgm_read_byte(kEditorKeys + index))) return static_cast<EditorControl>(index);
-    }
-    return EditorControl::None;
-}
-
-Status edit(const storage::Path& path) {
-    EditorState state;
+Status prepare(const storage::Path& path, EditorState& state) {
     storage::FileEntry existing;
     if (storage::findFile(path, existing)) {
         if (kernel::binaryInUse(existing.startPage)) {
@@ -130,65 +120,81 @@ Status edit(const storage::Path& path) {
         }
     }
     state.historyLength = state.length;
+    return Status::Ok;
+}
+
+bool handle(const storage::Path& path, EditorState& state, const char* line, u16 length) {
+    EditorControl command = parseEditorControl(line, length);
+    switch (command) {
+        case EditorControl::Print:
+            if (state.length) printEditorLines(workspace, state.length);
+            else errors::emit(Status::Empty);
+            break;
+        case EditorControl::Undo:
+            if (undoLine(state)) {
+                io::printChar('-');
+                io::newline();
+            } else errors::emit(Status::Empty);
+            break;
+        case EditorControl::Redo: {
+            u16 number = lineCount(workspace, state.length);
+            u16 start = 0;
+            if (redoLine(state, &start)) {
+                printEditorLines(workspace + start, state.length - start, number);
+            } else errors::emit(Status::Empty);
+            break;
+        }
+        case EditorControl::Clear:
+            state.length = 0;
+            io::printChar('-');
+            io::newline();
+            break;
+        case EditorControl::Save:
+        case EditorControl::SaveQuit: {
+            Status status = storage::writeFile(path, workspace, state.length);
+            errors::emit(franca::receipt(status, '+', path.name));
+            return !storage::mounted() || (status == Status::Ok && command == EditorControl::SaveQuit);
+        }
+        case EditorControl::DiscardQuit:
+            return true;
+        case EditorControl::None:
+            errors::emit(appendLine(state, line, length));
+            break;
+        default:
+            errors::emit(Status::InvalidArgument);
+            break;
+    }
+    return false;
+}
+
+}
+
+EditorControl control(char key) {
+    for (u8 index = 0; index < static_cast<u8>(EditorControl::Count); ++index) {
+        if (key == static_cast<char>(pgm_read_byte(kEditorKeys + index))) return static_cast<EditorControl>(index);
+    }
+    return EditorControl::None;
+}
+
+Status edit(const storage::Path& path) {
+    EditorState state;
+    Status status = prepare(path, state);
+    if (status != Status::Ok) return status;
     io::separator();
     printEditorControls();
     printEditorLines(workspace, state.length);
     char line[kInputCapacity];
-    bool done = false;
-    while (!done) {
+    for (;;) {
         io::numberedPrefix(lineCount(workspace, state.length));
         io::flush();
         u16 length = 0;
-        Status status = io::readLine(line, sizeof(line), &length, io::InputMode::Editor);
-        if (status != Status::Ok) {
-            errors::emit(status);
-            if (status == Status::IoError) break;
-            continue;
-        }
-        EditorControl control = parseEditorControl(line, length);
-        switch (control) {
-            case EditorControl::Print:
-                if (state.length) printEditorLines(workspace, state.length);
-                else errors::emit(Status::Empty);
-                break;
-            case EditorControl::Undo:
-                if (undoLine(state)) {
-                    io::printChar('-');
-                    io::newline();
-                } else errors::emit(Status::Empty);
-                break;
-            case EditorControl::Redo: {
-                u16 number = lineCount(workspace, state.length);
-                u16 start = 0;
-                if (redoLine(state, &start)) {
-                    printEditorLines(workspace + start, state.length - start, number);
-                } else errors::emit(Status::Empty);
-                break;
-            }
-            case EditorControl::Clear:
-                state.length = 0;
-                io::printChar('-');
-                io::newline();
-                break;
-            case EditorControl::Save:
-            case EditorControl::SaveQuit:
-                status = storage::writeFile(path, workspace, state.length);
-                errors::emit(franca::receipt(status, '+', path.name));
-                done = !storage::mounted() || (status == Status::Ok && control == EditorControl::SaveQuit);
-                break;
-            case EditorControl::DiscardQuit:
-                done = true;
-                break;
-            case EditorControl::None:
-                errors::emit(appendLine(state, line, length));
-                break;
-            default:
-                errors::emit(Status::InvalidArgument);
-                break;
-        }
+        status = io::readLine(line, sizeof(line), &length, io::InputMode::Editor);
+        if (status == Status::IoError) break;
+        if (status != Status::Ok) errors::emit(status);
+        else if (handle(path, state, line, length)) break;
     }
     io::separator();
-    return Status::Ok;
+    return status == Status::IoError ? status : Status::Ok;
 }
 
 }

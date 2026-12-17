@@ -16,13 +16,13 @@ u8 fileParent(u8 directory) {
 bool folderName(const char* text, size_t size, u8& result) {
     if (size == 1) {
         if (text[0] == '.') result = current();
-        else if (text[0] == '/' || utility::isDirectoryChar(text[0])) result = text[0];
+        else if (text[0] == '/' || utility::isDirectoryChar(text[0])) result = static_cast<u8>(text[0]);
         else return false;
         return true;
     }
     if (size != 2) return false;
     if (text[0] == '.' && text[1] == '.') result = parent();
-    else if (text[0] == '/' && utility::isUpperLetter(text[1])) result = text[1];
+    else if (text[0] == '/' && utility::isUpperLetter(text[1])) result = static_cast<u8>(text[1]);
     else return false;
     return true;
 }

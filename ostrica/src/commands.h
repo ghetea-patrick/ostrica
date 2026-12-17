@@ -36,6 +36,11 @@ Status kl(const Args& args);
 Status sg(const Args& args);
 Status on(const Args& args);
 Status of(const Args& args);
+Status pw(const Args& args);
+Status ul(const Args& args);
+Status jb(const Args& args);
+Status ok(const Args& args);
+Status sm(const Args& args);
 
 }
 }

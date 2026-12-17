@@ -31,12 +31,12 @@ Process* lookup(u16 processId) {
 }
 
 u16 nextProcessId() {
-    while (lookup(context.nextProcessId)) {
+    for (u8 tried = 0; tried <= kProcessCount; ++tried) {
+        u16 candidate = context.nextProcessId;
         if (++context.nextProcessId == 0) context.nextProcessId = 1;
+        if (!lookup(candidate)) return candidate;
     }
-    u16 result = context.nextProcessId;
-    if (++context.nextProcessId == 0) context.nextProcessId = 1;
-    return result;
+    return 0;
 }
 
 bool live(const Process& process) {
@@ -55,10 +55,10 @@ void applySignal(Process& process) {
             if (process.state == ProcessState::Runnable) process.state = ProcessState::Stopped;
             break;
         case Signal::Term:
-            terminate(process, VmExit::Terminated);
+            (void)terminate(process, VmExit::Terminated);
             break;
         case Signal::Kill:
-            terminate(process, VmExit::Killed);
+            (void)terminate(process, VmExit::Killed);
             break;
     }
 }
@@ -85,7 +85,8 @@ int schedule() {
 
 void runSlice(Process& process, bool unlimited) {
     u8 remaining = kTimeQuantum;
-    while (process.state == ProcessState::Runnable && (unlimited || remaining)) {
+    while (process.state == ProcessState::Runnable && process.totalTickCount < kCounterPanicLimit &&
+           (unlimited || remaining)) {
         system::updateClock();
         if (!vm::step(process)) break;
         if (!unlimited) --remaining;
@@ -108,8 +109,8 @@ bool binaryInUse(u16 page) {
     return false;
 }
 
-const Process& slot(u8 index) {
-    return processTable[index];
+const Process* slot(u8 index) {
+    return index < kProcessCount ? &processTable[index] : nullptr;
 }
 
 const Process* findProcess(u16 processId) {
@@ -128,6 +129,7 @@ Status startProcess(const storage::FileEntry& file, u16* processId) {
         process.binaryPage = file.startPage;
         process.binaryLength = file.length;
         process.processId = nextProcessId();
+        if (!process.processId) return Status::ProcessTableFull;
         process.state = ProcessState::Runnable;
         processTable[index] = process;
         *processId = process.processId;

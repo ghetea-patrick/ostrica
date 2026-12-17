@@ -80,6 +80,103 @@ VmExit arithmetic(Opcode opcode, u16 first, u16 second, s32 signedSecond, s32* r
     return VmExit::Success;
 }
 
+struct Operands {
+    u16 first;
+    u16 second;
+    s32 signedSecond;
+};
+
+Operands resolve(const Process& process, const isa::DecodedInstruction& instruction) {
+    Operands values = {};
+    isa::OperandForm form = instruction.spec.form;
+    if (form == isa::OperandForm::Register || form == isa::OperandForm::RegisterValue) {
+        values.first = registerValue(process, instruction.first);
+    }
+    if (form == isa::OperandForm::Value || form == isa::OperandForm::RegisterValue) {
+        u8 operand = form == isa::OperandForm::Value ? instruction.first : instruction.second;
+        if (instruction.immediate) {
+            values.signedSecond = instruction.absolute ? operand : operand - kImmediateBias;
+            values.second = static_cast<u16>(values.signedSecond);
+        } else {
+            values.second = registerValue(process, operand);
+            values.signedSecond = utility::signedWord(values.second);
+        }
+    }
+    return values;
+}
+
+VmExit pinOperation(Process& process, const isa::DecodedInstruction& instruction, const Operands& values) {
+    Opcode opcode = instruction.opcode;
+    switch (opcode) {
+        case Opcode::High:
+        case Opcode::Low:
+            if (!driver::isDigitalPin(values.second)) return VmExit::InvalidPin;
+            driver::writeDigital(static_cast<u8>(values.second), opcode == Opcode::High);
+            break;
+        case Opcode::DigitalInput:
+            if (!driver::isDigitalPin(values.second)) return VmExit::InvalidPin;
+            writeResult(process, instruction.first, driver::readDigital(static_cast<u8>(values.second)));
+            break;
+        case Opcode::AnalogInput:
+            if (!driver::isAnalogPin(values.second)) return VmExit::InvalidPin;
+            writeResult(process, instruction.first, driver::readAnalog(static_cast<u8>(values.second)));
+            break;
+        case Opcode::Pwm:
+            if (!driver::isPwmPin(values.first)) return VmExit::InvalidPin;
+            if (values.second > kPwmMax) return VmExit::InvalidPwmDuty;
+            driver::writePwm(static_cast<u8>(values.first), static_cast<u8>(values.second));
+            break;
+        default:
+            return VmExit::InvalidOpcode;
+    }
+    return VmExit::Success;
+}
+
+VmExit execute(Process& process, const isa::DecodedInstruction& instruction, const Operands& values) {
+    Opcode opcode = instruction.opcode;
+    VmExit status;
+    switch (opcode) {
+        case Opcode::Nop:
+            break;
+        case Opcode::Add: case Opcode::Subtract: case Opcode::Multiply:
+        case Opcode::Divide: case Opcode::Modulo: case Opcode::And:
+        case Opcode::Or: case Opcode::Xor: case Opcode::Not: {
+            s32 result = 0;
+            status = arithmetic(opcode, values.first, values.second, values.signedSecond, &result);
+            if (status != VmExit::Success) return status;
+            writeResult(process, instruction.first, result);
+            break;
+        }
+        case Opcode::Increment:
+            writeResult(process, instruction.first, static_cast<s32>(values.first) + 1);
+            break;
+        case Opcode::Decrement:
+            writeResult(process, instruction.first, static_cast<s32>(values.first) - 1);
+            break;
+        case Opcode::Zero:
+            writeResult(process, instruction.first, 0);
+            break;
+        case Opcode::Copy:
+            writeResult(process, instruction.first, values.second);
+            break;
+        case Opcode::Input:
+        case Opcode::Receive: {
+            u8 value = 0;
+            status = console::readInput(process.processId, value);
+            if (status != VmExit::Success) return status;
+            writeResult(process, instruction.first, value);
+            break;
+        }
+        case Opcode::Output:
+        case Opcode::Transmit:
+            console::writeOutput(process.processId, static_cast<u8>(values.second));
+            break;
+        default:
+            return pinOperation(process, instruction, values);
+    }
+    return VmExit::Success;
+}
+
 }
 
 bool step(Process& process) {
@@ -103,98 +200,22 @@ bool step(Process& process) {
     isa::DecodedInstruction instruction;
     VmExit status = isa::decodeInstruction(bytes, &instruction);
     if (status != VmExit::Success) return terminate(process, status);
-    u16 first = 0;
-    u16 second = 0;
-    s32 signedSecond = 0;
-    isa::OperandForm form = instruction.spec.form;
-    if (form == isa::OperandForm::Register || form == isa::OperandForm::RegisterValue) {
-        first = registerValue(process, instruction.first);
-    }
-    if (form == isa::OperandForm::Value || form == isa::OperandForm::RegisterValue) {
-        u8 operand = form == isa::OperandForm::Value ? instruction.first : instruction.second;
-        if (instruction.immediate) {
-            signedSecond = instruction.absolute ? operand : operand - kImmediateBias;
-            second = static_cast<u16>(signedSecond);
-        } else {
-            second = registerValue(process, operand);
-            signedSecond = utility::signedWord(second);
-        }
-    }
+    const Operands values = resolve(process, instruction);
     u16 next = static_cast<u16>(current + 1);
     Opcode opcode = instruction.opcode;
     if (instruction.spec.flags & isa::Branch) {
-        if (branchCondition(opcode, first, process.lastResult) &&
-            !branchTarget(current, signedSecond, instructionCount, instruction.absolute, &next)) {
+        if (branchCondition(opcode, values.first, process.lastResult) &&
+            !branchTarget(current, values.signedSecond, instructionCount, instruction.absolute, &next)) {
             return terminate(process, VmExit::InvalidBranch);
         }
-    } else {
-        switch (opcode) {
-            case Opcode::ExitSuccess:
-            case Opcode::ExitFailure:
-                process.programCounter = next;
-                tick(process);
-                status = opcode == Opcode::ExitSuccess ? VmExit::Success : VmExit::ExplicitFailure;
-                return terminate(process, status);
-            case Opcode::Nop:
-                break;
-            case Opcode::Add: case Opcode::Subtract: case Opcode::Multiply:
-            case Opcode::Divide: case Opcode::Modulo: case Opcode::And:
-            case Opcode::Or: case Opcode::Xor: case Opcode::Not: {
-                s32 result = 0;
-                status = arithmetic(opcode, first, second, signedSecond, &result);
-                if (status != VmExit::Success) return terminate(process, status);
-                writeResult(process, instruction.first, result);
-                break;
-            }
-            case Opcode::Increment:
-                writeResult(process, instruction.first, static_cast<s32>(first) + 1);
-                break;
-            case Opcode::Decrement:
-                writeResult(process, instruction.first, static_cast<s32>(first) - 1);
-                break;
-            case Opcode::Zero:
-                writeResult(process, instruction.first, 0);
-                break;
-            case Opcode::Copy:
-                writeResult(process, instruction.first, second);
-                break;
-            case Opcode::Input:
-            case Opcode::Receive: {
-                u8 value = 0;
-                status = console::readInput(process.processId, value);
-                if (status != VmExit::Success) return terminate(process, status);
-                writeResult(process, instruction.first, value);
-                break;
-            }
-            case Opcode::Output:
-            case Opcode::Transmit:
-                console::writeOutput(process.processId, static_cast<u8>(second));
-                break;
-            case Opcode::High:
-            case Opcode::Low:
-                if (!driver::isDigitalPin(second)) return terminate(process, VmExit::InvalidPin);
-                driver::writeDigital(static_cast<u8>(second), opcode == Opcode::High);
-                break;
-            case Opcode::DigitalInput:
-                if (!driver::isDigitalPin(second)) return terminate(process, VmExit::InvalidPin);
-                writeResult(process, instruction.first, driver::readDigital(static_cast<u8>(second)));
-                break;
-            case Opcode::AnalogInput:
-                if (!driver::isAnalogPin(second)) return terminate(process, VmExit::InvalidPin);
-                writeResult(process, instruction.first, driver::readAnalog(static_cast<u8>(second)));
-                break;
-            case Opcode::Pwm:
-                if (!driver::isPwmPin(first)) return terminate(process, VmExit::InvalidPin);
-                if (second > kPwmMax) return terminate(process, VmExit::InvalidPwmDuty);
-                driver::writePwm(static_cast<u8>(first), static_cast<u8>(second));
-                break;
-            default:
-                return terminate(process, VmExit::InvalidOpcode);
-        }
+    } else if (opcode != Opcode::ExitSuccess && opcode != Opcode::ExitFailure) {
+        status = execute(process, instruction, values);
+        if (status != VmExit::Success) return terminate(process, status);
     }
     process.programCounter = next;
     tick(process);
-    if (next == instructionCount) return terminate(process, VmExit::Success);
+    if (opcode == Opcode::ExitFailure) return terminate(process, VmExit::ExplicitFailure);
+    if (opcode == Opcode::ExitSuccess || next == instructionCount) return terminate(process, VmExit::Success);
     return true;
 }
 

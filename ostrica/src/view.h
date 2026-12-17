@@ -7,7 +7,7 @@ namespace view {
 
 enum class Extent : u8 { Full, Preview };
 Status show(const char* path, Extent extent);
-Status disk();
+Status disk(const scramble::Key* key = nullptr);
 
 }
 }

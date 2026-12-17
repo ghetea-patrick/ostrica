@@ -11,37 +11,52 @@ using namespace config;
 
 namespace {
 
-Status dumpHex(const storage::FileEntry* entry, u16 length) {
-    PGM_P boundary = entry ? io::kFileDelimiter : io::kSeparator;
-    io::printFlashLine(boundary);
+void hexRow(u16 address, const u8* bytes, u8 count) {
+    io::printHex(address, 4);
+    io::printFlash(PSTR(": "));
+    for (u8 i = 0; i < count; ++i) {
+        if (i && i % kPageSize == 0) io::printFlash(io::kColumnSeparator);
+        else if (i) io::printChar(' ');
+        io::printHex(bytes[i], 2);
+    }
+    io::newline();
+}
+
+Status dumpHex(const storage::FileEntry& entry, u16 length) {
+    io::fileDelimiter();
+    u8 bytes[kDumpRowBytes];
     for (u16 address = 0; address < length; address += kDumpRowBytes) {
-        io::printHex(address, 4);
-        io::printFlash(PSTR(": "));
-        for (u8 index = 0; index < kDumpRowBytes && address + index < length; ++index) {
-            if (index) {
-                if (index % kPageSize == 0) io::printFlash(io::kColumnSeparator);
-                else io::printChar(' ');
-            }
-            u8 value = 0;
-            u16 offset = static_cast<u16>(address + index);
-            bool ok = entry ? pages::readFileByte(*entry, offset, &value) : driver::readByte(offset, &value);
-            if (!ok) {
-                io::newline();
-                io::printFlashLine(boundary);
+        u8 count = 0;
+        while (count < kDumpRowBytes && address + count < length) {
+            if (!pages::readFileByte(entry, address + count, bytes + count)) {
+                io::fileDelimiter();
                 return Status::IoError;
             }
-            io::printHex(value, 2);
+            ++count;
         }
-        io::newline();
+        hexRow(address, bytes, count);
     }
-    io::printFlashLine(boundary);
+    io::fileDelimiter();
     return Status::Ok;
 }
 
 }
 
-Status disk() {
-    return dumpHex(nullptr, kEepromSize);
+Status disk(const scramble::Key* key) {
+    static_assert(kDumpRowBytes == aes::kSize, "one physical block per dump row");
+    io::separator();
+    aes::Block block;
+    Status status = Status::Ok;
+    for (u8 i = 0; i < scramble::kBlocks; ++i) {
+        if (!driver::readBlock(i, block, key)) {
+            status = Status::IoError;
+            break;
+        }
+        hexRow(i * kDumpRowBytes, block.bytes, kDumpRowBytes);
+    }
+    aes::erase(&block, sizeof(block));
+    io::separator();
+    return status;
 }
 
 Status show(const char* path, Extent extent) {
@@ -55,7 +70,7 @@ Status show(const char* path, Extent extent) {
     if (!text) {
         u16 limit = entry.length;
         if (preview && limit > kPreviewLines * kDumpRowBytes) limit = kPreviewLines * kDumpRowBytes;
-        return dumpHex(&entry, limit);
+        return dumpHex(entry, limit);
     }
     io::fileDelimiter();
     u8 lines = 0;

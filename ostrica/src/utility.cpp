@@ -7,15 +7,15 @@ namespace utility {
 
 using namespace config;
 
-bool isLowerLetter(char value) {
+bool isLowerLetter(int value) {
     return value >= 'a' && value <= 'z';
 }
 
-bool isUpperLetter(char value) {
+bool isUpperLetter(int value) {
     return value >= 'A' && value <= 'Z';
 }
 
-bool isDirectoryChar(char value) {
+bool isDirectoryChar(int value) {
     return value == '~' || isUpperLetter(value);
 }
 
@@ -61,8 +61,8 @@ bool parseUnsigned(const char* text, u32 maximum, u32* value) {
     for (; *text; ++text) {
         if (*text < '0' || *text > '9') return false;
         u8 digit = static_cast<u8>(*text - '0');
-        if (digit > maximum || result > (maximum - digit) / 10UL) return false;
-        result = result * 10UL + digit;
+        if (digit > maximum || result > (maximum - digit) / 10U) return false;
+        result = result * 10U + digit;
     }
     *value = result;
     return true;
@@ -88,7 +88,7 @@ u8 directoryIndex(u8 directory) {
 u8 countBits(u32 value) {
     u8 count = 0;
     while (value) {
-        value &= value - 1UL;
+        value &= value - 1U;
         ++count;
     }
     return count;

@@ -13,6 +13,7 @@ struct Args {
 enum class Turn : u8 { Schedule, AlreadyRan };
 
 Turn dispatch(char* line);
+bool mask(const char* line, u16 length);
 Status receipt(Status status, char operation, u8 name);
 u8 count();
 u8 find(const char* name);

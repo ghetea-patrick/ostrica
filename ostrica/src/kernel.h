@@ -27,7 +27,7 @@ struct Process {
 
 void init();
 bool binaryInUse(u16 page);
-const Process& slot(u8 index);
+const Process* slot(u8 index);
 const Process* findProcess(u16 processId);
 Status startProcess(const storage::FileEntry& file, u16* processId);
 bool terminate(Process& process, VmExit status);

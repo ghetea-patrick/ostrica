@@ -6,9 +6,9 @@
 namespace ostrica {
 namespace utility {
 
-bool isLowerLetter(char value);
-bool isUpperLetter(char value);
-bool isDirectoryChar(char value);
+bool isLowerLetter(int value);
+bool isUpperLetter(int value);
+bool isDirectoryChar(int value);
 bool isSpace(char value);
 bool isTextByte(u8 value);
 char* trim(char* text);

@@ -17,12 +17,12 @@ bool readPage(u16 page, u8* bytes) {
     return true;
 }
 
-bool writePage(u16 page, const u8* bytes) {
-    if (!bytes || page < kFirstDataPage || page >= kReservedPage) return false;
-    for (u8 index = 0; index < kPageSize; ++index) {
-        if (!driver::writeByte(static_cast<u16>(page * kPageSize + index), bytes[index])) return false;
-    }
-    return true;
+constexpr u8 kBatchPages = aes::kSize / kPageSize;
+static_assert(kBatchPages * kPageSize == aes::kSize, "whole pages per cipher block");
+
+u8 batchSize(u16 page, u16 remaining) {
+    u8 room = kBatchPages - page % kBatchPages;
+    return remaining < room ? static_cast<u8>(remaining) : room;
 }
 
 }
@@ -45,7 +45,7 @@ bool isFreeRange(u16 startPage, u16 pages) {
 }
 
 bool validPayload(const u8* data, u16 length) {
-    if (!data && length) return false;
+    if ((!data && length) || length > kMaxFileBytes) return false;
     for (u16 index = 0; index < length; ++index) {
         if (data[index] == kErasedByte) return false;
     }
@@ -64,8 +64,10 @@ bool payloadAddress(u16 startPage, u16 index, u16* address) {
     if (!address || index >= kMaxFileBytes) return false;
     if (startPage < kFirstDataPage || startPage >= kReservedPage) return false;
     u16 page = startPage;
-    u8 slot = static_cast<u8>(kPageSize - kHeaderPayloadBytes + index);
-    if (index >= kHeaderPayloadBytes) {
+    u8 slot;
+    if (index < kHeaderPayloadBytes) {
+        slot = static_cast<u8>(kPageSize - kHeaderPayloadBytes + index);
+    } else {
         u16 offset = static_cast<u16>(index - kHeaderPayloadBytes);
         page = static_cast<u16>(startPage + 1 + offset / kContinuationPayloadBytes);
         slot = static_cast<u8>(1 + offset % kContinuationPayloadBytes);
@@ -87,7 +89,7 @@ bool readFileByte(const FileEntry& entry, u16 index, u8* value) {
 }
 
 bool readFile(const FileEntry& entry, u8* data, u16 capacity, u16* length) {
-    if (!data || !length || entry.length > capacity) return false;
+    if (!data || !length || entry.length > capacity || entry.length > kMaxFileBytes) return false;
     for (u16 index = 0; index < entry.length; ++index) {
         if (!readFileByte(entry, index, data + index)) return false;
     }
@@ -106,7 +108,7 @@ bool readEntry(u16 startPage, FileEntry* entry, u16* nextPage) {
     entry->length = 0;
     bool padding = false;
     u16 cursor = startPage;
-    for (;;) {
+    while (cursor < kReservedPage) {
         u8 firstSlot = cursor == startPage ? static_cast<u8>(kPageSize - kHeaderPayloadBytes) : 1;
         for (u8 slot = firstSlot; slot < kPageSize; ++slot) {
             if (bytes[slot] == kErasedByte) padding = true;
@@ -153,33 +155,42 @@ bool findAllocation(u16 needed, u16* startPage) {
 
 bool eraseRegion(u16 startPage, u16 pages) {
     if (startPage < kFirstDataPage || static_cast<u32>(startPage) + pages > kReservedPage) return false;
-    const u8 erased[kPageSize] = {kErasedByte, kErasedByte, kErasedByte, kErasedByte};
-    for (u16 index = 0; index < pages; ++index) {
-        if (!writePage(static_cast<u16>(startPage + index), erased)) return false;
+    u8 erased[aes::kSize];
+    for (u8 i = 0; i < aes::kSize; ++i) erased[i] = kErasedByte;
+    for (u16 offset = 0; offset < pages;) {
+        const u16 page = startPage + offset;
+        const u8 count = batchSize(page, pages - offset);
+        if (!driver::writeBytes(page * kPageSize, erased, count * kPageSize)) return false;
+        offset += count;
     }
     return true;
 }
 
 bool writeRecord(u16 startPage, u16 allocationPages, const storage::Path& path,
                  const u8* data, u16 length) {
-    if (length > kMaxFileBytes || !validPayload(data, length)) return false;
+    if (!validPayload(data, length)) return false;
+    if (!utility::isDirectoryChar(path.parent) || !utility::isLowerLetter(path.name)) return false;
     u16 required = pagesForLength(length);
     if (required > allocationPages || startPage < kFirstDataPage) return false;
     if (static_cast<u32>(startPage) + allocationPages > kReservedPage) return false;
+    u8 bytes[aes::kSize];
     u16 consumed = 0;
-    for (u16 page = 0; page < required; ++page) {
-        u8 bytes[kPageSize];
-        u8 firstSlot = 1;
-        if (!page) {
-            bytes[0] = path.parent;
-            bytes[1] = path.name;
-            firstSlot = static_cast<u8>(kPageSize - kHeaderPayloadBytes);
-        } else bytes[0] = kErasedByte;
-        for (u8 slot = firstSlot; slot < kPageSize; ++slot) {
-            bytes[slot] = consumed < length ? data[consumed++] : kErasedByte;
+    for (u16 offset = 0; offset < required;) {
+        u16 page = startPage + offset;
+        u8 count = batchSize(page, required - offset);
+        for (u8 i = 0; i < count; ++i) {
+            u8* row = bytes + i * kPageSize;
+            bool header = offset == 0 && i == 0;
+            row[0] = header ? path.parent : kErasedByte;
+            if (header) row[1] = path.name;
+            for (u8 slot = header ? 2 : 1; slot < kPageSize; ++slot) {
+                row[slot] = consumed < length ? data[consumed++] : kErasedByte;
+            }
         }
-        if (!writePage(static_cast<u16>(startPage + page), bytes)) return false;
+        if (!driver::writeBytes(page * kPageSize, bytes, count * kPageSize)) return false;
+        offset += count;
     }
+    if (consumed != length) return false;
     return eraseRegion(static_cast<u16>(startPage + required), static_cast<u16>(allocationPages - required));
 }
 

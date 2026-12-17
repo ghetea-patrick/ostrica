@@ -15,7 +15,6 @@ const char kHello[] PROGMEM = "𝒽ℯ𝓁𝓁ℴ";
 
 void initialize() {
     Serial.begin(kSerialBaud);
-    while (!Serial) {}
     ::delay(kStartupDelayMs);
     io::printFlashLine(kHello);
     shell::boot();

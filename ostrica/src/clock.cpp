@@ -17,6 +17,7 @@ bool clockStarted = false;
 }
 
 [[noreturn]] void kernelPanic(Status status) {
+    driver::forget();
     console::closeOutput();
     errors::emit(status);
     io::printFlashLine(PSTR("!!!!!!!!!!!!!!!!!!!!!!!!"));

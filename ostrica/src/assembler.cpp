@@ -147,8 +147,11 @@ Status emitInstruction(const TokenLine& tokens, u8* output) {
     u8 encoded = static_cast<u8>(opcode);
     if (hasValue) {
         if (value.absolute) {
-            encoded += value.isRegister ? kAbsoluteRegisterOpcodeBias : kAbsoluteImmediateOpcodeBias;
-        } else if (!value.isRegister) encoded += kRelativeImmediateOpcodeBias;
+            const u8 bias = value.isRegister ? kAbsoluteRegisterOpcodeBias : kAbsoluteImmediateOpcodeBias;
+            encoded = static_cast<u8>(encoded + bias);
+        } else if (!value.isRegister) {
+            encoded = static_cast<u8>(encoded + kRelativeImmediateOpcodeBias);
+        }
     }
     output[0] = encoded;
     output[1] = first;

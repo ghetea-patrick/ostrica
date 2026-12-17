@@ -48,6 +48,18 @@ PGM_P code(Status status) {
         case Status::WearExhausted:        return PSTR("ege");
         case Status::TickExhausted:        return PSTR("tke");
         case Status::TimeExhausted:        return PSTR("mse");
+        case Status::PasswordLength:       return PSTR("len");
+        case Status::PasswordCharacter:    return PSTR("aln");
+        case Status::PasswordMix:          return PSTR("mix");
+        case Status::SaltSyntax:           return PSTR("slt");
+        case Status::SaltZero:             return PSTR("zer");
+        case Status::SaltMismatch:         return PSTR("nom");
+        case Status::KeyMismatch:          return PSTR("key");
+        case Status::VolumeInvalid:        return PSTR("vol");
+        case Status::Locked:               return PSTR("lck");
+        case Status::UsingLocked:          return PSTR("lmo");
+        case Status::Unlocked:             return PSTR("dec");
+        case Status::SaltSet:              return PSTR("set");
         case Status::IoError:
         case Status::Count:
         default: return PSTR("eio");

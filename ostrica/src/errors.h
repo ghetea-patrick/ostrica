@@ -12,7 +12,9 @@ enum class Status : u8 {
     FileNotFound, FileExists, FileBusy, SamePath, GhostFull, StorageFull, StorageFragmented, IoError,
     AssemblySyntax, UnknownOpcode, OperandCount, InvalidOperand, EmptySource,
     InvalidBinary, ProcessTableFull, ProcessNotFound, ProcessDead, InvalidSignal,
-    WearWarning, WearExhausted, TickExhausted, TimeExhausted, Count
+    WearWarning, WearExhausted, TickExhausted, TimeExhausted,
+    PasswordLength, PasswordCharacter, PasswordMix, SaltSyntax, SaltZero,
+    SaltMismatch, KeyMismatch, VolumeInvalid, Locked, UsingLocked, Unlocked, SaltSet, Count
 };
 
 enum class VmExit : s16 {

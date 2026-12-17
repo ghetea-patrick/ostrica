@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-#if defined(__AVR__) && !defined(__AVR_ATmega328P__)
+#if (defined(ARDUINO) || defined(__AVR__)) && !defined(__AVR_ATmega328P__)
 #error Ostrica requires the ATmega328P target
 #endif
 
@@ -29,8 +29,6 @@ constexpr u16 kMaxFileBytes = kHeaderPayloadBytes + (kDataPageCount - 1) * kCont
 constexpr u8 kErasedByte = 0xFF;
 constexpr u16 kNoOffset = 0xFFFF;
 
-constexpr u8 kSignatureFirst = 0x04;
-constexpr u8 kSignatureSecond = 0x03;
 constexpr u16 kSignatureFirstAddress = 0;
 constexpr u16 kSignatureSecondAddress = 1;
 constexpr u16 kWearCountAddress = 2;
@@ -81,7 +79,12 @@ constexpr u8 kAnalogPinBase = 14;
 constexpr u8 kPwmMax = 255;
 
 static_assert(kMaxFileBytes == 758 && kGhostStackAddress + kMaxGhostDirectories == kMetadataBytes, "storage geometry");
+static_assert(kWearCountScale && kWearPanicLimit % kWearCountScale == 0, "whole wear reservations");
+static_assert(kWearWarningLimit < kWearPanicLimit, "early wear warning");
 static_assert(kWearPanicLimit / kWearCountScale < kErasedByte, "wear encoding");
+static_assert(kInputCapacity >= 3 && kInputCapacity <= 255, "input bounds");
+static_assert(kProcessCount && kProcessCount < 255 && kTimeQuantum, "scheduler bounds");
+static_assert(kDirectoryCount <= 32 && kFileNamesPerDirectory <= 32, "directory masks");
 
 }
 

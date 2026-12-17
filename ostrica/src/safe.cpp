@@ -4,6 +4,7 @@
 #include "kernel.h"
 #include "paths.h"
 #include "storage.h"
+#include "workspace.h"
 
 namespace ostrica {
 namespace safe {
@@ -16,6 +17,8 @@ bool active() {
 
 void enter() {
     storage::unmount();
+    driver::forget();
+    aes::erase(workspace, sizeof(workspace));
     paths::reset(paths::kRoot);
     kernel::init();
 }
@@ -29,12 +32,10 @@ void report() {
     io::printUnsigned(kEepromSize);
     io::newline();
     io::printFlash(PSTR("sig   | "));
-    u8 first = 0, second = 0;
-    driver::readByte(kSignatureFirstAddress, &first);
-    driver::readByte(kSignatureSecondAddress, &second);
-    io::printHex(first, 2);
+    scramble::Salt raw = driver::physicalSalt();
+    io::printHex(raw.first, 2);
     io::printChar(' ');
-    io::printHex(second, 2);
+    io::printHex(raw.second, 2);
     io::newline();
 }
 

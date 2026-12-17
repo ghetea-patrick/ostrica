@@ -29,7 +29,7 @@ bool readGhostStack(u8* stack, u8* count) {
             emptySeen = true;
             continue;
         }
-        if (emptySeen || !utility::isDirectoryChar(static_cast<char>(value))) return false;
+        if (emptySeen || !utility::isDirectoryChar(value)) return false;
         for (u8 prior = 0; prior < index; ++prior) {
             if (stack[prior] == value) return false;
         }
@@ -40,11 +40,11 @@ bool readGhostStack(u8* stack, u8* count) {
 
 bool writeGhostStack(const u8* stack, u8 count) {
     if (!stack || count > kMaxGhostDirectories) return false;
+    u8 bytes[kMaxGhostDirectories];
     for (u8 index = 0; index < kMaxGhostDirectories; ++index) {
-        u8 value = index < count ? stack[index] : kErasedByte;
-        if (!driver::writeByte(kGhostStackAddress + index, value)) return false;
+        bytes[index] = index < count ? stack[index] : kErasedByte;
     }
-    return true;
+    return driver::writeBytes(kGhostStackAddress, bytes, sizeof(bytes));
 }
 
 bool removeGhostDirectory(u8 directory) {
@@ -149,28 +149,28 @@ u32 fileMask(u8 directory) {
     u16 cursor = kFirstDataPage;
     FileEntry entry;
     while (nextFile(cursor, &entry)) {
-        if (entry.parent == directory) mask |= 1UL << (entry.name - 'a');
+        if (entry.parent == directory) mask |= u32{1} << (entry.name - 'a');
     }
     return mask;
 }
 
 u32 directoryMask() {
-    u32 mask = 1UL << (kDirectoryCount - 1);
+    u32 mask = u32{1} << (kDirectoryCount - 1);
     if (!ready) return mask;
     u8 stack[kMaxGhostDirectories];
     u8 count = 0;
     if (readGhostStack(stack, &count)) {
-        for (u8 index = 0; index < count; ++index) mask |= 1UL << utility::directoryIndex(stack[index]);
+        for (u8 index = 0; index < count; ++index) mask |= u32{1} << utility::directoryIndex(stack[index]);
     }
     u16 cursor = kFirstDataPage;
     FileEntry entry;
-    while (nextFile(cursor, &entry)) mask |= 1UL << utility::directoryIndex(entry.parent);
+    while (nextFile(cursor, &entry)) mask |= u32{1} << utility::directoryIndex(entry.parent);
     return mask;
 }
 
 bool directoryExists(u8 directory) {
     if (directory == '~') return true;
-    if (!ready || !utility::isUpperLetter(static_cast<char>(directory))) return false;
+    if (!ready || !utility::isUpperLetter(directory)) return false;
     u8 stack[kMaxGhostDirectories];
     u8 count = 0;
     if (readGhostStack(stack, &count)) {
@@ -185,37 +185,44 @@ u16 freePageCount() {
     return static_cast<u16>(kDataPageCount - usedPages);
 }
 
-bool format() {
+bool format(scramble::Salt salt) {
+    if (!scramble::validDigits(salt.first, salt.second)) return false;
     unmount();
+    driver::forget();
     if (!driver::writeByte(kSignatureFirstAddress, kErasedByte)) return false;
     u8 stack[kMaxGhostDirectories] = {'~'};
     if (!writeGhostStack(stack, 1)) return false;
     for (u16 address = kMetadataBytes; address < kEepromSize; ++address) {
         if (!driver::writeByte(address, kErasedByte)) return false;
     }
-    driver::resetWriteCount();
-    if (!driver::writeByte(kSignatureSecondAddress, kSignatureSecond) ||
-        !driver::writeByte(kSignatureFirstAddress, kSignatureFirst)) return false;
+    if (!driver::resetWriteCount()) return false;
+    if (!driver::writeByte(kSignatureSecondAddress, salt.second) ||
+        !driver::writeByte(kSignatureFirstAddress, salt.first)) return false;
     driver::setWearTracking(true);
     if (scan()) return true;
-    mutationFailed();
+    unmount();
+    return false;
+}
+
+bool mount(scramble::Salt expected) {
+    unmount();
+    u8 first, second;
+    if (!driver::readByte(kSignatureFirstAddress, &first) ||
+        !driver::readByte(kSignatureSecondAddress, &second)) return false;
+    if (first != expected.first || second != expected.second) return false;
+    if (scan() && driver::loadWriteCount()) return true;
+    unmount();
     return false;
 }
 
 bool init() {
     unmount();
-    u8 first = 0;
-    u8 second = 0;
-    if (!driver::readByte(kSignatureFirstAddress, &first) ||
-        !driver::readByte(kSignatureSecondAddress, &second)) return false;
-    if (first == kSignatureFirst && second == kSignatureSecond) {
-        if (driver::loadWriteCount() && scan()) return true;
-        driver::setWearTracking(false);
-        return false;
-    }
-    if (first != kErasedByte) return false;
+    driver::forget();
+    u8 first;
+    if (!driver::readByte(kSignatureFirstAddress, &first)) return false;
+    if (first != kErasedByte) return mount(scramble::kDefaultSalt);
     for (u16 address = 1; address < kEepromSize; ++address) {
-        u8 value = 0;
+        u8 value;
         if (!driver::readByte(address, &value) || value != kErasedByte) return false;
     }
     return format();
@@ -275,7 +282,7 @@ Status save(const Path& path, const u8* data, u16 length, WriteMode mode) {
         startPage = existing.startPage;
         allocationPages = needed > existing.pages ? needed : existing.pages;
     } else if (!pages::findAllocation(needed, &startPage)) {
-        u16 available = freePageCount() + (exists ? existing.pages : 0);
+        const u16 available = static_cast<u16>(freePageCount() + (exists ? existing.pages : 0));
         return available >= needed ? Status::StorageFragmented : Status::StorageFull;
     }
     if (!pages::writeRecord(startPage, allocationPages, path, data, length)) return mutationFailed();
@@ -304,6 +311,7 @@ Status deleteFile(const Path& path) {
 }
 
 Status transfer(const Path& from, const Path& to, Transfer kind) {
+    if (kind != Transfer::Copy && kind != Transfer::Move) return Status::InvalidArgument;
     FileEntry source;
     Status status = getFile(from, source);
     if (status != Status::Ok) return status;
@@ -319,15 +327,17 @@ Status transfer(const Path& from, const Path& to, Transfer kind) {
     if (findFile(to, target)) return Status::FileExists;
     if (kernel::binaryInUse(source.startPage)) return Status::FileBusy;
     u16 address = static_cast<u16>(source.startPage * kPageSize);
-    if (!driver::writeByte(address, to.parent) || !driver::writeByte(address + 1, to.name) ||
-        !removeGhostDirectory(to.parent)) return mutationFailed();
+    const u8 header[] = {to.parent, to.name};
+    if (!driver::writeBytes(address, header, sizeof(header)) || !removeGhostDirectory(to.parent)) {
+        return mutationFailed();
+    }
     return finishMutation();
 }
 
 Status makeDirectory(u8 directory) {
     if (!ready) return Status::IoError;
     if (directory == '/' || directory == '~') return Status::DirectoryExists;
-    if (!utility::isUpperLetter(static_cast<char>(directory))) return Status::InvalidArgument;
+    if (!utility::isUpperLetter(directory)) return Status::InvalidArgument;
     if (directoryExists(directory)) return Status::DirectoryExists;
     u8 stack[kMaxGhostDirectories];
     u8 count = 0;

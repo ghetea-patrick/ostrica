@@ -4,8 +4,8 @@
 namespace ostrica {
 namespace commands {
 
-Status ns(const Args&) {
-    return shell::format();
+Status ns(const Args& args) {
+    return shell::format(args.first);
 }
 
 }
